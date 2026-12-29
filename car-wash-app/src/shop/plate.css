@@ -1,0 +1,31 @@
+.plate-entry{display:grid;gap:10px}
+.plate-row,.plate-actions,.plate-entry button,.plate-camera>div{display:flex;align-items:center;gap:6px}
+.plate-row{min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr)}
+.plate-entry .plate-row :is(input,select){height:46px;width:100%;background:#f8fbff;color:#0c3353;border-radius:12px;border:1px solid #d6e5f2;padding-inline:10px;font-weight:700}
+.plate-number{text-transform:uppercase;text-align:center}
+.plate-entry button{color:white;background:linear-gradient(115deg,#0366bd,#007e96);border-radius:12px;min-height:46px;justify-content:center;font-weight:700;padding:7px 10px}
+.plate-entry button:disabled{opacity:.5}
+.plate-entry button svg{width:20px}
+.plate-actions button:first-child{min-width:134px}
+.plate-actions button+button{background:#e5f5ff;color:#006299;border:1px solid #c4e4fb}
+.plate-entry [role=status]{font-size:13px;color:#9e4406}
+.plate-entry [role=status]:empty{display:none}
+.plate-entry .plate-ok{color:#02754c}
+.wash-extras summary{cursor:pointer;font-size:14px;color:#046298;font-weight:700;padding:9px 4px}
+.cw-shell dialog.plate-camera{margin:auto;width:min(96vw,630px);max-height:96dvh;padding:12px;border-radius:22px;color:#123550;background:#fff;border:0}
+.plate-camera::backdrop{background:#02162ed9}
+.plate-camera>div{justify-content:space-between;font-size:14px;margin-bottom:10px}
+.plate-camera>div button{background:#ecf6ff;color:#164473}
+.plate-camera section{position:relative;overflow:hidden;border-radius:14px;height:min(52dvh,440px);background:#102745;display:grid;place-items:center}
+.plate-camera video{position:absolute;width:100%;height:100%;object-fit:cover}
+.plate-camera i{position:relative;width:min(92%,145dvh);aspect-ratio:3.6;border:3px solid #25efff;box-shadow:0 0 0 1200px #03132988;border-radius:12px}
+.plate-camera .plate-bike{aspect-ratio:1.65;width:min(90%,76dvh)}
+.plate-camera .plate-logo{aspect-ratio:1;width:min(85%,46dvh)}
+.plate-camera>button{width:100%;margin-top:12px}
+@media(max-width:520px){
+  .plate-actions button:first-child{min-width:112px}
+  .plate-entry button{padding:5px 7px;gap:4px}
+  .cw-page .plate-entry .plate-row select{font-size:13px}
+  .plate-entry .plate-row :is(input,select){padding-inline:5px}
+}
+@media(max-width:370px){.plate-row{grid-template-columns:minmax(0,1fr)}.plate-actions button:first-child{flex:1}}

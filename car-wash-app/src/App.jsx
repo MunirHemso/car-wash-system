@@ -10,6 +10,7 @@ import {supabase, db, collection, doc, onSnapshot, addDoc, setDoc, updateDoc, de
 import { translations } from './translations';
 import {ShopShell, Preferences} from './shop/ShopShell';
 import {Dashboard} from './shop/Dashboard';
+import PlateField, {detailsLabel} from './shop/PlateField';
 import {localDay} from './shop/metrics';
 import {labels} from './shop/labels';
 import carLogo from './shop/assets/buruj.svg';
@@ -281,6 +282,7 @@ export default function App() {
   const [vehicleCategory, setVehicleCategory] = useState('سيارة');
   const [carModel, setCarModel] = useState('');
   const [plateNumber, setPlateNumber] = useState('');
+  const [scanning,setScanning] = useState(false);
   const [workerSearchPlate, setWorkerSearchPlate] = useState(''); // بحث برقم النمرة في شاشة العامل
   const [serviceType, setServiceType] = useState(''); // سيبناها تبدأ فارغة ليختار العامل بدقة
   const [customServiceName, setCustomServiceName] = useState(''); // لخيار "أخرى"
@@ -882,6 +884,7 @@ export default function App() {
 
   const handleAddTransaction = async (e) => {
     e.preventDefault();
+    if (scanning) return;
     if (!plateNumber || !price || !currentUser) return showToast(t.fillPlatePriceError || 'يرجى إدخال اللوحة والسعر', 'error');
     const shopId = selectedShopId;
     if (!shopId) return showToast(ui.notAvailable, 'error');
@@ -2575,14 +2578,10 @@ export default function App() {
                     </button>
                   </div>
 
-                  {vehicleCategory === 'سيارة' && (
-                    <select value={carModel} onChange={e => setCarModel(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50">
-                      <option value="">{t.selectCarModel}</option>
-                      {carBrandsLibrary.map(b => <option key={b} value={b}>{b}</option>)}
-                    </select>
-                  )}
-
-                  <input type="text" placeholder={t.plateNumber} value={plateNumber} onChange={e => setPlateNumber(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 font-bold uppercase" required />
+                  <PlateField key={[vehicleCategory,editingTxId].join('-')} lang={lang} label={t.plateNumber}
+                    value={plateNumber} onChange={setPlateNumber} bike={vehicleCategory !== 'سيارة'}
+                    brands={carBrandsLibrary} brand={carModel} brandLabel={t.selectCarModel} setBrand={setCarModel}
+                    busy={scanning} setBusy={setScanning}/>
 
                   {/* قائمة الخدمات المصححة لغوياً واحترافياً مع خيار "أخرى" لكتابة أي خدمة */}
                   <div className="space-y-2">
@@ -2635,6 +2634,8 @@ export default function App() {
                     </div>
                   )}
 
+                  <details className="wash-extras space-y-3">
+                    <summary>{detailsLabel(lang)}</summary>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="text-[11px] font-bold text-slate-500">{t.startTimePlaceholder}</label>
@@ -2661,7 +2662,8 @@ export default function App() {
 
                   <input type="text" placeholder={t.notesPlaceholder} value={txNotes} onChange={e => setTxNotes(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50" />
 
-                  <button type="submit" className="w-full py-3.5 rounded-2xl bg-blue-600 text-white text-xs font-bold cursor-pointer shadow-lg shadow-blue-600/20">
+                  </details>
+                  <button type="submit" disabled={scanning} className="w-full py-3.5 rounded-2xl bg-blue-600 text-white text-xs font-bold cursor-pointer shadow-lg shadow-blue-600/20 disabled:opacity-50">
                     {editingTxId ? t.updateInfo : t.saveOrderAndRefresh}
                   </button>
                 </form>
