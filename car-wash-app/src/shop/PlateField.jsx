@@ -8,6 +8,27 @@ const copy = {
   en:['Scan plate','Choose photo','Fit the whole plate inside the frame','Capture','Reading plate…','Check the plate before saving','Try a closer photo or enter the plate manually.','Camera unavailable. Choose a photo or type the plate.','Cancel','Extra details']
 };
 export const detailsLabel = lang => (copy[lang] || copy.ar)[9];
+const feedback = {
+  ar:['الصورة الملتقطة','وصلت الصورة، بس ما تعرّفنا على النمرة. صوّر من أقرب أو اكتبها يدوياً.','تعذّر التقاط الصورة أو فتحها. جرّب كاميرا الهاتف.','وصلت الصورة، بس أداة القراءة ما اشتغلت. تحقّق من الاتصال وأعد المحاولة.','انتهت مهلة القراءة. جرّب قراءة الصورة مجدداً.','كاميرا الهاتف','إعادة القراءة','إزالة المعاينة'],
+  en:['Captured photo','Photo received. Move closer or type the plate.','Unable to capture or open photo. Try the phone camera.','Photo received. Reader unavailable. Check your connection and retry.','Reading timed out. Retry the photo.','Phone camera','Retry scan','Remove preview'],
+  tr:['Çekilen fotoğraf','Fotoğraf alındı. Yaklaşın veya plakayı yazın.','Fotoğraf alınamadı. Telefon kamerasını deneyin.','Fotoğraf alındı. Okuyucu çalışmadı. Bağlantınızı kontrol edin.','Okuma zaman aşımına uğradı.','Telefon kamerası','Tekrar oku','Önizlemeyi kaldır']
+};
+
+async function snapshot(source){
+  if(!(source instanceof File))return source;
+  const url=URL.createObjectURL(source);
+  try{
+    const img=new Image();
+    img.src=url;
+    await img.decode();
+    const scale=Math.min(1,1920/Math.max(img.naturalWidth,img.naturalHeight));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.round(img.naturalWidth*scale);
+    canvas.height=Math.round(img.naturalHeight*scale);
+    canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+    return canvas;
+  }finally{URL.revokeObjectURL(url);}
+}
 
 const logoCopy = {
   ar:['تصوير الشعار','وسّط الشعار وخليه يملأ الإطار','عم نتعرّف على الشعار…','تأكّد من الماركة المختارة','الشعار غير واضح. جرّب مرة تانية أو اختَر الماركة.','الكاميرا غير متاحة. اختر صورة أو حدّد الماركة.'],
@@ -17,13 +38,15 @@ const logoCopy = {
 export default function PlateField({lang,label,value,onChange,bike,busy,setBusy,brands,brand,setBrand,brandLabel}) {
   const l = copy[lang] || copy.ar;
   const b = logoCopy[lang] || logoCopy.ar;
+  const f = feedback[lang] || feedback.ar;
+  const [photo,setPhoto]=useState(null);
   const [logo,setLogo]=useState(false);
   const dialog=useRef(), video=useRef(), frame=useRef(), file=useRef(), request=useRef(), stream=useRef();
   const [hint,setHint]=useState(null);
   const [useNative,setUseNative]=useState(false);
   const [ready,setReady]=useState(false);
   useEffect(()=>{
-    if(!value && !brand)setHint(null);
+    if(!value && !brand){setHint(null);setPhoto(null);}
   },[value,brand]);
   function stopCamera(){
     stream.current?.getTracks().forEach(track=>track.stop());
@@ -34,7 +57,7 @@ export default function PlateField({lang,label,value,onChange,bike,busy,setBusy,
     request.current?.abort();
     request.current=null;
     stopCamera();
-    dialog.current?.close();
+    dialog.current?.close?.();
     setBusy(false);
     setHint(null);
   }
@@ -44,12 +67,16 @@ export default function PlateField({lang,label,value,onChange,bike,busy,setBusy,
     setBusy(false);
   },[setBusy]);
 
+  function nativeCamera(){
+    file.current.setAttribute('capture','environment');
+    file.current.click();
+  }
   async function openCamera(forLogo){
     cancel();
+    setPhoto(null);
     setLogo(forLogo);
     if(useNative || !navigator.mediaDevices?.getUserMedia || !dialog.current.showModal){
-      file.current.setAttribute('capture','environment');
-      file.current.click();
+      nativeCamera();
       return;
     }
     const job=new AbortController();
@@ -64,7 +91,7 @@ export default function PlateField({lang,label,value,onChange,bike,busy,setBusy,
       stream.current=media;
       video.current.srcObject=media;
       await video.current.play();
-      if(!job.signal.aborted) setReady(true);
+      if(!job.signal.aborted && video.current.readyState>=2) setReady(true);
     } catch {
       if(!job.signal.aborted){cancel();setUseNative(true);setHint(7);}
     }
@@ -72,25 +99,29 @@ export default function PlateField({lang,label,value,onChange,bike,busy,setBusy,
 
   async function scan(source){
     cancel();
+    if(source instanceof File)setPhoto(null);
     const job=new AbortController();
     request.current=job;
     setBusy(true);
+    let captured=false;
     const timeout=setTimeout(()=>{
-      if(request.current===job){cancel();setHint(6);}
+      if(request.current===job){cancel();setHint(captured?10:8);}
     },45000);
     try {
-      const image = source instanceof File ? await createImageBitmap(source) : source;
-      try {
+        const image = await snapshot(source);
         if(job.signal.aborted)return;
+        const preview=image.toDataURL('image/jpeg',.88);
+        if(preview==='data:,')throw Error('Empty capture');
+        setPhoto({image,preview});
+        captured=true;
         const result=logo
           ? await (await import('./brandReader')).readBrand(image,brands,job.signal)
-          : await (await import('./plateReader')).readPlate(image,bike,job.signal);
+          : await (await import('./plateReader')).readPlate(image,bike,job.signal,false,source===photo?.image);
         if(job.signal.aborted)return;
         if(result) (logo?setBrand:onChange)(result);
         setHint(result?5:6);
-      } finally {image.close?.();}
     } catch {
-      if(!job.signal.aborted)setHint(6);
+      if(!job.signal.aborted)setHint(captured?9:8);
     } finally {
       clearTimeout(timeout);
       if(request.current===job){request.current=null;setBusy(false);}
@@ -99,14 +130,20 @@ export default function PlateField({lang,label,value,onChange,bike,busy,setBusy,
 
   function capture(){
     const el=video.current;
-    if(!el.videoWidth || !el.videoHeight) return;
+    try {
+    if(!el.videoWidth || !el.videoHeight || el.readyState<2) throw Error('Frame unavailable');
     const box=el.getBoundingClientRect(), area=frame.current.getBoundingClientRect();
     const scale=Math.max(box.width/el.videoWidth,box.height/el.videoHeight);
     const w=area.width/scale, h=area.height/scale;
     const canvas=document.createElement('canvas');
     canvas.width=Math.round(w);canvas.height=Math.round(h);
-    canvas.getContext('2d').drawImage(el,(el.videoWidth-w)/2,(el.videoHeight-h)/2,w,h,0,0,canvas.width,canvas.height);
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(el,(el.videoWidth-w)/2,(el.videoHeight-h)/2,w,h,0,0,canvas.width,canvas.height);
+    // Read the frame before releasing the Android video track.
+    const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    if(!pixels.some((v,i)=>i%4!==3 && v>5))throw Error('Blank frame');
     scan(canvas);
+    }catch{cancel();setHint(8);}
   }
   const controls = forLogo => <div className="plate-actions">
       <button type="button" disabled={busy && logo!==forLogo}
@@ -115,7 +152,7 @@ export default function PlateField({lang,label,value,onChange,bike,busy,setBusy,
         {busy && logo===forLogo?l[8]:forLogo?b[0]:l[0]}
       </button>
       <button type="button" aria-label={l[1]+' · '+(forLogo?brandLabel:label)} disabled={busy}
-        onClick={()=>{setLogo(forLogo);setHint(null);file.current.removeAttribute('capture');file.current.click();}}><ImagePlus/></button>
+        onClick={()=>{setPhoto(null);setLogo(forLogo);setHint(null);file.current.removeAttribute('capture');file.current.click();}}><ImagePlus/></button>
     </div>;
   return <div className="plate-entry">
     <input hidden ref={file} type="file" accept="image/*" onChange={e=>{
@@ -131,11 +168,21 @@ export default function PlateField({lang,label,value,onChange,bike,busy,setBusy,
         {brands.map(x=><option key={x}>{x}</option>)}
       </select>
     </div>}
-    <div role="status" className={hint===5?'plate-ok':''}>{busy?(logo?b[2]:l[4]):hint && (logo?b[hint-2]:l[hint])}</div>
+    {photo && <div className="plate-preview">
+      <img src={photo.preview} alt={f[0]}/>
+      <button type="button" aria-label={f[7]} onClick={()=>{cancel();setPhoto(null);}}><X/></button>
+    </div>}
+    <div role="status" className={hint===5?'plate-ok':''}>
+      {busy?(logo?b[2]:l[4]):hint>=8?f[hint-6]:hint===6&&!logo?f[1]:hint && (logo?b[hint-2]:l[hint])}
+    </div>
+    {!busy && hint>=6 && <div className="plate-retry">
+      <button type="button" onClick={nativeCamera}><Camera/>{f[5]}</button>
+      {photo && <button type="button" onClick={()=>scan(photo.image)}>{f[6]}</button>}
+    </div>}
     <dialog className="plate-camera" ref={dialog} onCancel={cancel} aria-label={logo?b[0]:l[0]}>
       <div><strong>{logo?b[1]:l[2]}</strong><button type="button" aria-label={l[8]} onClick={cancel}><X/></button></div>
       <section>
-        <video ref={video} muted autoPlay playsInline/>
+        <video ref={video} muted autoPlay playsInline onPlaying={()=>setReady(true)}/>
         <i ref={frame} className={logo?'plate-logo':bike?'plate-bike':''}/>
       </section>
       <button type="button" disabled={!ready} onClick={capture}><Camera/>{l[3]}</button>

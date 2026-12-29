@@ -1,6 +1,6 @@
 // For tightly framed numeric plates, compare separated glyphs against local
 // Arabic-Indic fonts. General OCR sometimes mistakes several digits for 1.
-function segments(canvas) {
+export function segments(canvas) {
   const {width:w,height:h}=canvas;
   const pixels=canvas.getContext('2d').getImageData(0,0,w,h).data;
   const boxes=[];
