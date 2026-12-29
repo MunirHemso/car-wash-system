@@ -20,3 +20,29 @@
 .modern-hero-photo img{width:100%;height:100%;object-fit:cover;object-position:center;display:block;filter:saturate(1.13) contrast(1.06)}
 @media(max-width:850px){.modern-hero-photo{flex-basis:34%;margin:-16px -16px -16px 8px;min-height:175px}}
 @media(max-width:650px){.modern-hero{display:flex;flex-direction:column-reverse;align-items:stretch}.modern-hero-photo{flex:auto;width:calc(100% + 46px);height:150px;min-height:150px;margin:-23px -23px 16px;border-radius:20px 20px 0 0;mask-image:linear-gradient(to bottom,#000 75%,transparent 100%)}.modern-hero-copy{flex:auto}.modern-hero h1{font-size:24px}}
+
+/* Persistent desktop owner navigation */
+.modern-owner{position:relative;min-height:100vh}
+.modern-desktop-sidebar{display:none}
+.modern-mobile-bottom{display:none}
+.modern-period-picker{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;padding:15px 20px;background:#0b2850;border:1px solid #2d6898;border-radius:22px;font-weight:800;color:#d7eeff}
+.modern-period-buttons{display:flex;flex-wrap:wrap;gap:7px;background:#041a37;border-radius:15px;padding:5px}
+.modern-period-buttons button{color:#c8e4f8;background:transparent;border:0;border-radius:12px;padding:10px 19px;cursor:pointer;font-weight:800;transition:background .2s}
+.modern-period-buttons button.is-selected{color:#052341;background:linear-gradient(120deg,#50ecdd,#4db5ff);box-shadow:0 4px 18px #00d7f744}
+@media(min-width:1024px){
+ .modern-owner{padding-inline-start:260px}
+ .modern-desktop-sidebar{display:flex;position:fixed;inset-block:0;inset-inline-start:0;width:260px;z-index:45;flex-direction:column;background:linear-gradient(170deg,#06152f,#09274b);border-inline-end:1px solid #1b5a88;box-shadow:0 0 28px #0003;padding:27px 15px}
+ .modern-sidebar-brand{display:flex;align-items:center;gap:12px;color:#62dff4;padding:10px 12px 27px;border-bottom:1px solid #ffffff21}
+ .modern-sidebar-brand strong{display:block;letter-spacing:1.4px;font-size:18px}.modern-sidebar-brand small{display:block;font-size:11px;color:#b5d1e8}
+ .modern-sidebar-links{display:flex;flex-direction:column;gap:7px;margin-top:24px}
+ .modern-sidebar-links button{display:flex;align-items:center;gap:13px;width:100%;border-radius:14px;padding:14px 13px;color:#d6e9f8;text-align:start;cursor:pointer;font-weight:750;background:transparent}
+ .modern-sidebar-links button.active,.modern-sidebar-links button:hover{background:linear-gradient(120deg,#126fa2,#174f9d);color:white}
+ .modern-owner-main{width:100%;max-width:none}
+}
+@media(max-width:1023px){
+ .modern-mobile-bottom{display:flex;position:fixed;bottom:0;inset-inline:0;z-index:45;justify-content:space-around;gap:3px;background:#061a36f5;border-top:1px solid #2774a1;padding:9px 8px max(9px,env(safe-area-inset-bottom));box-shadow:0 -8px 22px #00102555}
+ .modern-mobile-bottom button{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;border-radius:12px;padding:7px 2px;color:#c5dff4;font-size:10px;font-weight:800;cursor:pointer}
+ .modern-mobile-bottom button.active{color:#03243d;background:linear-gradient(120deg,#68f1db,#64b8ff)}
+ .modern-owner{padding-bottom:88px}
+}
+@media(max-width:650px){.modern-period-picker{padding:12px;gap:10px}.modern-period-buttons{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.modern-period-buttons button{padding:10px 4px;font-size:11px}}
