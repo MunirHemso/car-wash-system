@@ -1809,7 +1809,6 @@ export default function App() {
 
   const ownerMenuItems = [
     { id: 'dashboard', label: t.overviewTab || 'نظرة عامة والمالية', icon: PieChart },
-    { id: 'addShop', label: t.manageBranchesTab || 'إدارة الفروع', icon: Building, badge: realOwnedShops.length },
     { id: 'accounting', label: t.accountingTab || 'كشف الحسابات', icon: Wallet },
     { id: 'reports', label: t.reportsTab || 'التقارير المالية والتشغيلية', icon: BarChart3 },
     { id: 'profile', label: t.profileTab || 'بيانات الحساب', icon: Settings },
@@ -2438,32 +2437,10 @@ export default function App() {
             currentUser.ownerName || (t.ownerDashboard || 'لوحة الإدارة'),
             isAllShops ? (t.combinedAllShopsTitle || 'جميع الفروع') : (currentShop?.name || ''),
             ownerMenuItems.find(i => i.id === activeTab)?.label || '',
-            `🏪 ${realOwnedShops.length}/${masterOwnerAccount.maxAllowedShops || 1}`
+            '🏪 محل واحد'
           )}
 
           <main className="max-w-lg mx-auto px-3.5 pt-4 space-y-4">
-            {/* شريط سريع لاختيار الفرع في أعلى شاشة الموبايل */}
-            {realOwnedShops.length > 0 && (
-              <div className="bg-white p-3 rounded-2xl border border-slate-200/90 shadow-xs flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-600 flex items-center gap-1.5 shrink-0">
-                  <Building size={15} className="text-blue-600" />
-                  {t.selectedBranchLabel || 'الفرع المعروض'}:
-                </span>
-                <select
-                  value={selectedShopId}
-                  onChange={e => setSelectedShopId(e.target.value === 'all' ? 'all' : (Number(e.target.value) || e.target.value))}
-                  className="bg-slate-100 text-slate-900 text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-200 outline-none cursor-pointer flex-1"
-                >
-                  <option value="all">
-                    📊 {(t.combinedReportOption || 'تقرير شامل ({count} فروع)').replace('{count}', realOwnedShops.length)}
-                  </option>
-                  {realOwnedShops.map(shop => (
-                    <option key={shop.id} value={shop.id}>🏪 {shop.name}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-
             {/* ================= 1. تبويب نظرة عامة والمالية ================= */}
             {activeTab === 'dashboard' && (
               <div className="space-y-4 animate-in fade-in duration-200">
