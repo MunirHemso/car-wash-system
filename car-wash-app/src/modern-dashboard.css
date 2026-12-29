@@ -12,3 +12,11 @@
 @media(max-width:1050px){.modern-stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.modern-owner-main{padding:16px}}
 @media(max-width:650px){.modern-owner-main{padding:12px}.modern-hero{min-height:175px;padding:23px;border-radius:22px}.modern-hero-icon{display:none}.modern-hero h1{font-size:24px}.modern-stats-grid{gap:10px}.modern-stat{min-height:117px;padding:14px;border-radius:17px}.modern-stat-head{font-size:11px}.modern-stat strong{font-size:22px;margin-top:16px}.modern-insights{grid-template-columns:1fr}.modern-action-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.modern-action-grid button{font-size:12px;flex-direction:column;gap:7px}.modern-panel{padding:17px}.modern-hero-actions button{padding:10px 12px;font-size:12px}}
 @media(prefers-reduced-motion:reduce){.modern-stat,.modern-action-grid button{transition:none}}
+
+/* Real-car hero artwork: desktop left / mobile compact, no boxed line-art logo. */
+.modern-hero{isolation:isolate}
+.modern-hero-copy{flex:1 1 55%;min-width:0}
+.modern-hero-photo{position:relative;align-self:stretch;flex:0 1 42%;min-height:195px;margin:-24px -24px -24px 16px;overflow:hidden;border-radius:24px 0 0 24px;mask-image:linear-gradient(to right,#000 76%,transparent 100%)}
+.modern-hero-photo img{width:100%;height:100%;object-fit:cover;object-position:center;display:block;filter:saturate(1.13) contrast(1.06)}
+@media(max-width:850px){.modern-hero-photo{flex-basis:34%;margin:-16px -16px -16px 8px;min-height:175px}}
+@media(max-width:650px){.modern-hero{display:flex;flex-direction:column-reverse;align-items:stretch}.modern-hero-photo{flex:auto;width:calc(100% + 46px);height:150px;min-height:150px;margin:-23px -23px 16px;border-radius:20px 20px 0 0;mask-image:linear-gradient(to bottom,#000 75%,transparent 100%)}.modern-hero-copy{flex:auto}.modern-hero h1{font-size:24px}}
