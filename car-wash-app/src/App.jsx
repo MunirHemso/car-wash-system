@@ -2483,7 +2483,7 @@ export default function App() {
                       <button type="button" onClick={()=>setActiveTab('reports')}><BarChart3 size={18}/> التقارير</button>
                     </div>
                   </div>
-                  <div className="modern-hero-icon"><Car size={88} strokeWidth={1.25}/></div>
+                  <div className="modern-hero-photo"><img src="https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1100&q=85" alt="صورة سيارة رياضية حقيقية" loading="eager" onError={(event) => { event.currentTarget.style.display = 'none'; }} /></div>
                 </section>
                 <section className="modern-stats-grid" aria-label="ملخص المغسلة">
                   {[
