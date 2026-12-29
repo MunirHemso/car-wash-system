@@ -1622,6 +1622,20 @@ export default function App() {
   const ownerTotalPendingDebts = ownerDebtsList.reduce((s, i) => s + Number(i.amount || 0), 0);
   const ownerTotalExpenses = ownerExpensesList.reduce((s, i) => s + Number(i.amount || 0), 0);
   const ownerNetProfit = (ownerCashCollected + ownerBankCollected) - ownerTotalExpenses;
+  // Calendar week: Monday 00:00 through next Monday (local business time).
+  const dashboardNow = new Date();
+  const dashboardLocalDate = (date) => [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
+  const dashboardWeekStart = new Date(dashboardNow.getFullYear(), dashboardNow.getMonth(), dashboardNow.getDate() - ((dashboardNow.getDay()+6)%7));
+  const dashboardWeekEnd = new Date(dashboardWeekStart.getFullYear(), dashboardWeekStart.getMonth(), dashboardWeekStart.getDate()+7);
+  const dashboardWeekFrom = dashboardLocalDate(dashboardWeekStart);
+  const dashboardWeekUntil = dashboardLocalDate(dashboardWeekEnd);
+  const isDashboardWeek = (date) => typeof date === 'string' && date.slice(0,10) >= dashboardWeekFrom && date.slice(0,10) < dashboardWeekUntil;
+  const dashboardWeeklyTransactions = ownerAllTransactions.filter(tx => isDashboardWeek(tx.date));
+  const dashboardWeeklyCashIn = dashboardWeeklyTransactions.filter(tx => tx.method === 'كاش').reduce((sum,tx)=>sum+Number(tx.paid || 0),0)
+    + ownerRepaymentsList.filter(r => r.method === 'كاش' && isDashboardWeek(r.date)).reduce((sum,r)=>sum+Number(r.amount || 0),0);
+  // Expenses currently have no payment-method field; treat recorded expenses as cash outflows.
+  const dashboardWeeklyCashNet = dashboardWeeklyCashIn - ownerExpensesList.filter(exp => isDashboardWeek(exp.date)).reduce((sum,exp)=>sum+Number(exp.amount || 0),0);
+
 
   // بيانات التقرير الشامل لصاحب العمل
   const currentReportStats = currentUser?.role === 'owner' ? getOwnerReportData() : null;
@@ -2640,8 +2654,10 @@ export default function App() {
                 <section className="modern-stats-grid" aria-label="ملخص أداء المغسلة">
                   {[
                     { label: 'عمليات اليوم', value: ownerAllTransactions.filter(x => x.date === new Date().toISOString().slice(0,10)).length, suffix: 'عملية', icon: Car, color: 'cyan' },
+                    { label: 'عمليات الأسبوع', value: dashboardWeeklyTransactions.length, suffix: 'عملية', icon: Calendar, color: 'cyan' },
                     { label: 'عمليات الشهر', value: ownerAllTransactions.filter(x => (x.date || '').slice(0,7) === new Date().toISOString().slice(0,7)).length, suffix: 'عملية', icon: Calendar, color: 'violet' },
                     { label: 'عمليات السنة', value: ownerAllTransactions.filter(x => (x.date || '').slice(0,4) === String(new Date().getFullYear())).length, suffix: 'عملية', icon: BarChart3, color: 'blue' },
+                    { label: 'صافي النقد الأسبوعي', value: dashboardWeeklyCashNet, suffix: t.currency, icon: Wallet, color: 'green' },
                     { label: t.cashBox || 'صندوق الكاش', value: ownerCashCollected, suffix: t.currency, icon: Wallet, color: 'green' },
                     { label: t.bankAccount || 'البنك', value: ownerBankCollected, suffix: t.currency, icon: Banknote, color: 'blue' },
                     { label: t.totalPendingDebts || 'الديون الحالية', value: ownerTotalPendingDebts, suffix: t.currency, icon: CheckSquare, color: 'amber' },
