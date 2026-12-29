@@ -345,7 +345,6 @@ export default function App() {
   const applyIdentity = ({user,shops:allowedShops}) => {
     setShops(allowedShops);
     setCurrentUser(user);
-    if(user.role==='worker')setSelectedShopId(user.shopId);
     if(user.role==='owner')setSelectedShopId(user.ownedShops.find(s=>s.status==='active')?.id||'none');
   };
   const handleSupabaseLogin = async (e) => {
@@ -862,26 +861,12 @@ export default function App() {
   // حفظ الفرع بواسطة صاحب المغسلة مع التحقق من رقم الهاتف 11 رقم بالضبط
   const handleOwnerSaveShop = async (e) => {
     e.preventDefault();
-    if (!newShopName || !newWorkerEmail || (!editingShopId && !newWorkerPass)) {
+    if (!newShopName) {
       return showToast(t.fillShopFieldsError || 'يرجى ملء جميع الحقول المطلوبة', 'error');
     }
 
     if (newShopPhone && !validateTurkishPhone(newShopPhone)) {
       showToast(t.invalidPhoneError || 'رقم الهاتف يجب أن يكون 11 رقماً بالضبط', 'error');
-      return;
-    }
-
-    const cleanWorkerEmail = newWorkerEmail.trim().toLowerCase();
-    const cleanWorkerPass = newWorkerPass.trim();
-
-    const workerEmailExists = shops.some(s => 
-      String(s.id) !== String(editingShopId) &&
-      s.workerEmail && 
-      s.workerEmail.trim().toLowerCase() === cleanWorkerEmail
-    );
-
-    if (workerEmailExists) {
-      showToast(t.emailAlreadyExistsError || 'عذراً، بريد العامل هذا مسجل مسبقاً في النظام!', 'error');
       return;
     }
 
@@ -899,13 +884,6 @@ export default function App() {
     }
 
     try {
-      const priorShop=shops.find(s=>String(s.id)===String(editingShopId));
-      const newWorker=!priorShop||priorShop.workerEmail?.toLowerCase()!==cleanWorkerEmail;
-      if(newWorker){
-        if(cleanWorkerPass.length<8)throw Error('كلمة مرور العامل يجب أن تكون 8 أحرف على الأقل');
-        await provisionAccount('worker',cleanWorkerEmail,cleanWorkerPass,editingShopId||null);
-      }
-
       const shopId = editingShopId ? editingShopId : Date.now();
       const trialExpiry = new Date();
       trialExpiry.setDate(trialExpiry.getDate() + 7);
@@ -922,7 +900,6 @@ export default function App() {
         owner: currentUser?.ownerName || masterAccount.owner || 'مالك المغسلة',
         ownerEmail: currentUser?.email || masterAccount.ownerEmail || '',
         taxNumber: currentUser?.taxNumber || masterAccount.taxNumber || ownerTaxNumber || (t.unregistered || 'غير مسجل'),
-        workerEmail: cleanWorkerEmail,
         phone: newShopPhone.trim() || '+90 ...',
         address: newShopAddress.trim() || (t.unspecified || 'غير محدد'),
         code: existingShop.code || ('SHOP-' + Math.floor(100 + Math.random() * 900)),
@@ -935,12 +912,10 @@ export default function App() {
       };
 
       if(editingShopId){
-        await updateDoc(doc(db,"platformShops",String(shopId)),{name:shopObj.name,owner:shopObj.owner,taxNumber:shopObj.taxNumber,workerEmail:shopObj.workerEmail,phone:shopObj.phone,address:shopObj.address});
+        await updateDoc(doc(db,"platformShops",String(shopId)),{name:shopObj.name,owner:shopObj.owner,taxNumber:shopObj.taxNumber,phone:shopObj.phone,address:shopObj.address});
       }else{
         await setDoc(doc(db,"platformShops",String(shopId)),shopObj);
       }
-      if(newWorker)await resendVerification(cleanWorkerEmail).catch(error=>showToast('تم إنشاء العامل لكن تعذر إرسال رابط التفعيل: '+error.message,'error'));
-
       if (!editingShopId && masterAccount.isProfileOnly) {
         await deleteDoc(doc(db, "platformShops", String(masterAccount.id)));
       }
@@ -1028,7 +1003,7 @@ export default function App() {
   const handleAddTransaction = async (e) => {
     e.preventDefault();
     if (!plateNumber || !price || !currentUser) return showToast(t.fillPlatePriceError || 'يرجى إدخال اللوحة والسعر', 'error');
-    const shopId = currentUser.role === 'worker' ? currentUser.shopId : selectedShopId;
+    const shopId = selectedShopId;
     if (!shopId || shopId === 'all' || shopId === 'none') return showToast(t.selectSpecificShopError || 'يرجى تحديد فرع مخصص', 'error');
 
     if (debtorPhone && !validateTurkishPhone(debtorPhone)) {
@@ -1060,7 +1035,7 @@ export default function App() {
 
   const handleAddExpense = async (e) => {
     e.preventDefault();
-    const shopId = currentUser.role === 'worker' ? currentUser.shopId : selectedShopId;
+    const shopId = selectedShopId;
     if (!expTitle || !expAmount || !shopId || shopId === 'all' || shopId === 'none') return showToast(t.fillExpFieldsError || 'يرجى ملء تفاصيل المصروف', 'error');
     
     try {
@@ -2668,8 +2643,6 @@ export default function App() {
                     )}
                   </div>
                   <input type="text" placeholder={t.shopNamePlaceholder} value={newShopName} onChange={e => setNewShopName(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50" required />
-                  <input type="email" placeholder={t.workerEmailLabel} value={newWorkerEmail} onChange={e => setNewWorkerEmail(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50" required />
-                  <input type="password" minLength={8} placeholder={t.workerPassLabel} value={newWorkerPass} onChange={e => setNewWorkerPass(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50" required={!editingShopId} />
                   <input type="text" placeholder={t.shopPhoneLabel + ' (11 رقم)'} value={newShopPhone} onChange={e => handlePhoneInputChange(e, setNewShopPhone)} maxLength={11} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50" />
                   <input type="text" placeholder={t.shopAddressPlaceholder} value={newShopAddress} onChange={e => setNewShopAddress(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50" />
                   <button type="submit" className="w-full py-3 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer">
@@ -2970,7 +2943,7 @@ export default function App() {
       )}
 
       {/* ================= 🧽 واجهة عامل الفرع (موبايل + شريط جانبي مع بحث النمرة والخدمات المصححة وخيار "أخرى") ================= */}
-      {currentUser && currentUser.role === 'worker' && (
+      {false && currentUser && currentUser.role === 'worker' && (
         <div className="min-h-screen bg-slate-100 font-sans pb-12" dir={t.dir || 'rtl'}>
           {renderMobileSidebarDrawer(
             workerMenuItems,
