@@ -1,13 +1,18 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   Car, Shield, Users, Building, Plus, Printer, Camera, Phone, MapPin, Tag, 
-  Settings, DollarSign, Mail, AlertTriangle, Trash2, Edit3, Image as ImageIcon, 
-  RefreshCw, Bike, Bell, CheckSquare, Award, FileSpreadsheet, UserPlus, Wallet,
+  DollarSign, Mail, AlertTriangle, Trash2, Edit3, Image as ImageIcon,
+  RefreshCw, Bike, Bell, Award, FileSpreadsheet, UserPlus, Wallet,
   LogOut, CheckCircle, UsersRound, Globe, ChevronDown, Menu, X, Share2, Search, Calendar, Lock, KeyRound, Check, Banknote,
-  BarChart3, TrendingUp, PieChart, Clock
+  BarChart3, TrendingUp, PieChart
 } from 'lucide-react';
 import {supabase, db, collection, doc, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, login, logout, loadIdentity, requestReset, resendVerification, provisionAccount} from './supabaseBackend';
 import { translations } from './translations';
+import {ShopShell, Preferences} from './shop/ShopShell';
+import {Dashboard} from './shop/Dashboard';
+import {localDay} from './shop/metrics';
+import {labels} from './shop/labels';
+import carLogo from './shop/assets/buruj.svg';
 import './modern-dashboard.css';
 
 export default function App() {
@@ -21,7 +26,9 @@ export default function App() {
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [dashboardPeriod, setDashboardPeriod] = useState('day');
+  const [dashboardDate, setDashboardDate] = useState('');
   const t = translations[lang] || translations.ar || {};
+  const ui = labels[lang] || labels.ar;
 
   const handleLanguageChange = (newLang) => {
     setLang(newLang);
@@ -109,17 +116,16 @@ export default function App() {
   const [directDiscountValue, setDirectDiscountValue] = useState('');
 
   // اليوم بيومه افتراضياً
-  const [selectedDateFilter, setSelectedDateFilter] = useState(new Date().toISOString().slice(0, 10));
-  const [plateSearchQuery, setPlateSearchQuery] = useState('');
+  const [selectedDateFilter, setSelectedDateFilter] = useState(localDay);
 
   // حالات قسم التقارير المالية والتشغيلية لصاحب العمل
   const [reportTimeRange, setReportTimeRange] = useState('month'); // 'today' | 'week' | 'month' | 'custom'
   const [reportFromDate, setReportFromDate] = useState(() => {
     const d = new Date();
     d.setDate(1);
-    return d.toISOString().slice(0, 10);
+    return localDay(d);
   });
-  const [reportToDate, setReportToDate] = useState(new Date().toISOString().slice(0, 10));
+  const [reportToDate, setReportToDate] = useState(localDay);
 
   const [toast, setToast] = useState(null);
   const [confirmModal, setConfirmModal] = useState({ isOpen: false, message: '', onConfirm: null });
@@ -158,11 +164,10 @@ export default function App() {
 
   const translateServiceType = (srv) => {
     if (!srv) return '';
-    const list = t.servicesList || ['غسيل خارجي فقط', 'غسيل خارجي وداخلي', 'غسيل وتلميع كامل', 'غسيل موتور'];
-    if (srv.includes('خارجي فقط') || srv.includes('Sadece Dış') || srv.includes('Exterior Wash Only')) return list[0];
-    if (srv.includes('خارجي وداخلي') || srv.includes('İç ve Dış') || srv.includes('Interior & Exterior')) return list[1];
-    if (srv.includes('تلميع') || srv.includes('Detaylı') || srv.includes('Full Wash')) return list[2];
-    if (srv.includes('موتور') || srv.includes('Motor')) return list[3];
+    for (const locale of Object.values(translations)) {
+      const i = locale.servicesList?.indexOf(srv) ?? -1;
+      if (i !== -1) return t.servicesList[i] || srv;
+    }
     return srv;
   };
 
@@ -258,29 +263,20 @@ export default function App() {
     };
   }, [currentUser?.email, currentUser?.role, currentUser?.shopId, shops]);
 
-  const [selectedShopId, setSelectedShopId] = useState(1);
   const [activeTab, setActiveTab] = useState('dashboard');
+  const navigate = (tab) => {
+    setActiveTab(tab);
+    window.scrollTo(0, 0);
+  };
   const [programmerTab, setProgrammerTab] = useState('clients'); 
   const [selectedClientEmail, setSelectedClientEmail] = useState(null);
 
-  // تبويب العامل داخل شاشته
-
-  const [newShopName, setNewShopName] = useState('');
-  const [newWorkerEmail, setNewWorkerEmail] = useState('');
-  const [newWorkerPass, setNewWorkerPass] = useState('');
-  const [newShopPhone, setNewShopPhone] = useState('');
-  const [newShopAddress, setNewShopAddress] = useState('');
-  const [ownerTaxNumber, setOwnerTaxNumber] = useState('');
-  const [editingShopId, setEditingShopId] = useState(null);
-
-  // حالة صرف رواتب العمال في لوحة صاحب العمل
-  const [salaryWorkerShopId, setSalaryWorkerShopId] = useState('');
+  const [salaryWorker, setSalaryWorker] = useState('');
   const [salaryAmount, setSalaryAmount] = useState('');
   const [salaryNotes, setSalaryNotes] = useState('');
 
   const [ownerNoticeTitle, setOwnerNoticeTitle] = useState('');
   const [ownerNoticeText, setOwnerNoticeText] = useState('');
-  const [announcementDate, setAnnouncementDate] = useState(new Date().toISOString().slice(0, 10));
 
   const [vehicleCategory, setVehicleCategory] = useState('سيارة');
   const [carModel, setCarModel] = useState('');
@@ -302,7 +298,6 @@ export default function App() {
   const [settlingDebtId, setSettlingDebtId] = useState(null);
   const [repayMethod, setRepayMethod] = useState('كاش');
   const [repayNotes, setRepayNotes] = useState('');
-  const [repayDate, setRepayDate] = useState(new Date().toISOString().slice(0, 10));
 
   const [expCategory, setExpCategory] = useState('غذاء وضيافة');
   const [expTitle, setExpTitle] = useState('');
@@ -312,27 +307,15 @@ export default function App() {
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // متغيرات الفروع والحسابات المشتقة لصاحب العمل والعامل
+  // One active shop, including accounts without a separate shop row.
   const allOwnerRecords = currentUser?.role === 'owner'
     ? shops.filter(s => s.ownerEmail && s.ownerEmail.toLowerCase() === currentUser.email.toLowerCase())
     : [];
-  const realOwnedShops = allOwnerRecords.filter(s => !s.isProfileOnly);
   const masterOwnerAccount = allOwnerRecords.find(s => s.isProfileOnly) || allOwnerRecords[0] || {};
-  const isAllShops = selectedShopId === 'all';
-  const currentShop = currentUser?.role === 'worker'
-    ? (shops.find(s => String(s.id) === String(currentUser.shopId)) || currentUser.shopInfo)
-    : realOwnedShops.find(s => String(s.id) === String(selectedShopId)) || realOwnedShops[0] || null;
-
-  useEffect(() => {
-    if (currentUser?.role === 'owner' && realOwnedShops.length > 0) {
-      if (selectedShopId !== 'all' && !realOwnedShops.some(s => String(s.id) === String(selectedShopId))) {
-        setSelectedShopId(realOwnedShops[0].id);
-      }
-      if (!salaryWorkerShopId) {
-        setSalaryWorkerShopId(String(realOwnedShops[0].id));
-      }
-    }
-  }, [currentUser?.role, realOwnedShops.length, selectedShopId]);
+  const currentShop = allOwnerRecords.find(s => !s.isProfileOnly && s.status === 'active')
+    ?? allOwnerRecords.find(s => s.status === 'active');
+  const selectedShopId = currentShop?.id;
+  const shopName = currentShop?.name || currentShop?.owner || t.ownerDashboard;
 
   const handleRefreshData = () => {
     setIsRefreshing(true);
@@ -346,7 +329,12 @@ export default function App() {
   const applyIdentity = ({user,shops:allowedShops}) => {
     setShops(allowedShops);
     setCurrentUser(user);
-    if(user.role==='owner')setSelectedShopId(user.ownedShops.find(s=>s.status==='active')?.id||'none');
+    if (user.role === 'owner') {
+      setActiveTab('dashboard');
+      setDashboardDate('');
+      setDashboardPeriod('day');
+      setSelectedDateFilter(localDay());
+    }
   };
   const handleSupabaseLogin = async (e) => {
     e.preventDefault();
@@ -659,7 +647,7 @@ export default function App() {
 
   const handleAddAnnouncement = async (e) => {
     e.preventDefault();
-    if (!ownerNoticeTitle || !ownerNoticeText || selectedShopId === 'all') {
+    if (!ownerNoticeTitle || !ownerNoticeText || !selectedShopId) {
       return showToast(t.announcementFillError || 'يرجى إكمال بيانات الإعلان', 'error');
     }
     
@@ -667,7 +655,7 @@ export default function App() {
       await addDoc(collection(db, "shops", String(selectedShopId), "announcements"), {
         title: ownerNoticeTitle,
         text: ownerNoticeText,
-        date: announcementDate
+        date: localDay()
       });
       setOwnerNoticeTitle('');
       setOwnerNoticeText('');
@@ -693,7 +681,7 @@ export default function App() {
 
   const handleSettleDebtAction = async (shopId, debtObj) => {
     try {
-      const {error}=await supabase.rpc('cw_settle_debt',{p_shop:String(shopId),p_id:String(debtObj.id),p_details:{method:repayMethod,notes:repayNotes||'تسديد دين',date:repayDate}});
+      const {error}=await supabase.rpc('cw_settle_debt',{p_shop:String(shopId),p_id:String(debtObj.id),p_details:{method:repayMethod,notes:repayNotes||'تسديد دين',date:localDay(),recordedAt:new Date().toTimeString().slice(0,8)}});
       if(error)throw error;
       setSettlingDebtId(null);
       setRepayNotes('');
@@ -859,118 +847,6 @@ export default function App() {
     window.open(whatsappUrl, '_blank');
   };
 
-  // حفظ الفرع بواسطة صاحب المغسلة مع التحقق من رقم الهاتف 11 رقم بالضبط
-  const handleOwnerSaveShop = async (e) => {
-    e.preventDefault();
-    if (!newShopName) {
-      return showToast(t.fillShopFieldsError || 'يرجى ملء جميع الحقول المطلوبة', 'error');
-    }
-
-    if (newShopPhone && !validateTurkishPhone(newShopPhone)) {
-      showToast(t.invalidPhoneError || 'رقم الهاتف يجب أن يكون 11 رقماً بالضبط', 'error');
-      return;
-    }
-
-    const ownedShops = shops.filter(s => s.ownerEmail && s.ownerEmail.toLowerCase() === (currentUser?.email || '').toLowerCase());
-    const realShops = ownedShops.filter(s => !s.isProfileOnly);
-    
-    const masterAccount = ownedShops.find(s => s.isProfileOnly) || ownedShops[0] || {};
-    const maxAllowed = masterAccount.maxAllowedShops ? Number(masterAccount.maxAllowedShops) : 1;
-
-    if (!editingShopId && realShops.length >= maxAllowed) {
-      const rawTemplate = t.planLimitReachedError || 'عذراً، باقتك الحالية تسمح بفتح {limit} فرع فقط.';
-      const msg = String(rawTemplate).replace('{limit}', maxAllowed);
-      showToast(msg, 'error');
-      return;
-    }
-
-    try {
-      const shopId = editingShopId ? editingShopId : Date.now();
-      const trialExpiry = new Date();
-      trialExpiry.setDate(trialExpiry.getDate() + 7);
-
-      const existingShop = shops.find(s => String(s.id) === String(shopId)) || {};
-
-      const baseSubscriptionType = masterAccount.subscriptionType || existingShop.subscriptionType || (t.trialPackageName || 'تجربة مجانية');
-      const baseSubscriptionExpiry = masterAccount.subscriptionExpiry || existingShop.subscriptionExpiry || trialExpiry.toISOString().slice(0, 10);
-      const baseMaxShops = maxAllowed;
-
-      const shopObj = {
-        id: Number(shopId) || shopId,
-        name: newShopName.trim(),
-        owner: currentUser?.ownerName || masterAccount.owner || 'مالك المغسلة',
-        ownerEmail: currentUser?.email || masterAccount.ownerEmail || '',
-        taxNumber: currentUser?.taxNumber || masterAccount.taxNumber || ownerTaxNumber || (t.unregistered || 'غير مسجل'),
-        phone: newShopPhone.trim() || '+90 ...',
-        address: newShopAddress.trim() || (t.unspecified || 'غير محدد'),
-        code: existingShop.code || ('SHOP-' + Math.floor(100 + Math.random() * 900)),
-        status: existingShop.status || 'active',
-        subscriptionType: baseSubscriptionType,
-        subscriptionExpiry: baseSubscriptionExpiry,
-        maxAllowedShops: baseMaxShops,
-        discountPercent: existingShop.discountPercent || masterAccount.discountPercent || 0,
-        suspendedAt: existingShop.suspendedAt || null
-      };
-
-      if(editingShopId){
-        await updateDoc(doc(db,"platformShops",String(shopId)),{name:shopObj.name,owner:shopObj.owner,taxNumber:shopObj.taxNumber,phone:shopObj.phone,address:shopObj.address});
-      }else{
-        await setDoc(doc(db,"platformShops",String(shopId)),shopObj);
-      }
-      if (!editingShopId && masterAccount.isProfileOnly) {
-        await deleteDoc(doc(db, "platformShops", String(masterAccount.id)));
-      }
-
-      setNewShopName('');
-      setNewWorkerEmail('');
-      setNewWorkerPass('');
-      setNewShopPhone('');
-      setNewShopAddress('');
-      setEditingShopId(null);
-      setSelectedShopId(shopId);
-      
-      showToast(editingShopId ? (t.shopUpdatedSuccess || 'تم التعديل بنجاح') : (t.shopAddedSuccess || 'تم تسجيل الفرع وإرسال رابط التحقق إلى بريد العامل'), 'success');
-    } catch (error) {
-      showToast((t.saveError || 'خطأ أثناء الحفظ: ') + error.message, 'error');
-    }
-  };
-
-  const handleStartEditShop = (shop) => {
-    setEditingShopId(shop.id);
-    setNewShopName(shop.name);
-    setNewWorkerEmail(shop.workerEmail || '');
-    setNewWorkerPass('');
-    setNewShopPhone(shop.phone || '');
-    setNewShopAddress(shop.address || '');
-    setActiveTab('addShop');
-    setIsSidebarOpen(false);
-  };
-
-  const handleDeleteShopByOwner = (shopId) => {
-    setConfirmModal({
-      isOpen: true,
-      message: t.confirmDeleteShop || 'هل أنت متأكد من حذف هذا الفرع نهائياً؟',
-      onConfirm: async () => {
-        try {
-          await deleteDoc(doc(db, "platformShops", String(shopId)));
-          const ownerEmail = currentUser.email.toLowerCase();
-          const updatedOwnedShops = shops.filter(s => s.ownerEmail && s.ownerEmail.toLowerCase() === ownerEmail && String(s.id) !== String(shopId));
-          setCurrentUser(prev => ({
-            ...prev,
-            ownedShops: updatedOwnedShops
-          }));
-          if (String(selectedShopId) === String(shopId)) {
-            setSelectedShopId(updatedOwnedShops[0]?.id || 'none');
-          }
-          showToast(t.shopDeletedSuccess || 'تم حذف الفرع بنجاح', 'success');
-        } catch (e) {
-          showToast(t.deleteShopError || 'خطأ أثناء حذف الفرع', 'error');
-        }
-        setConfirmModal({ isOpen: false, message: '', onConfirm: null });
-      }
-    });
-  };
-
   const handleDeleteTransactionByOwner = (shopId, txId) => {
     setConfirmModal({
       isOpen: true,
@@ -990,14 +866,17 @@ export default function App() {
     setVehicleCategory(tItem.vehicleCategory || 'سيارة');
     setCarModel(tItem.carModel || '');
     setPlateNumber(tItem.plate);
-    setServiceType(tItem.service);
+    const service = translateServiceType(tItem.service);
+    const listed = t.servicesList.includes(service);
+    setServiceType(listed ? service : t.servicesList.at(-1));
+    setCustomServiceName(listed ? '' : service);
     setPrice(tItem.price);
     setPayMethod(tItem.method);
     setTxNotes(tItem.notes || '');
     setStartTime(tItem.startTime);
     setEndTime(tItem.endTime);
-    if (tItem.beforePhoto) setBeforePhoto(tItem.beforePhoto);
-    if (tItem.afterPhoto) setAfterPhoto(tItem.afterPhoto);
+    setBeforePhoto(tItem.beforePhoto || null);
+    setAfterPhoto(tItem.afterPhoto || null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1005,17 +884,17 @@ export default function App() {
     e.preventDefault();
     if (!plateNumber || !price || !currentUser) return showToast(t.fillPlatePriceError || 'يرجى إدخال اللوحة والسعر', 'error');
     const shopId = selectedShopId;
-    if (!shopId || shopId === 'all' || shopId === 'none') return showToast(t.selectSpecificShopError || 'يرجى تحديد فرع مخصص', 'error');
+    if (!shopId) return showToast(ui.notAvailable, 'error');
 
     if (debtorPhone && !validateTurkishPhone(debtorPhone)) {
       showToast(t.invalidPhoneError || 'رقم الهاتف يجب أن يكون 11 رقماً بالضبط', 'error');
       return;
     }
 
-    const finalServiceType = serviceType === 'أخرى' ? (customServiceName.trim() || 'أخرى') : serviceType;
+    const finalServiceType = serviceType === t.servicesList.at(-1) ? (customServiceName.trim() || 'أخرى') : serviceType;
 
     try {
-      const todayDateStr = new Date().toISOString().slice(0, 10);
+      const todayDateStr = localDay();
       if (editingTxId) {
         await updateDoc(doc(db, "shops", String(shopId), "transactions", String(editingTxId)), {
           vehicleCategory, carModel: vehicleCategory === 'سيارة' ? carModel : 'دراجة نارية', plate: plateNumber.trim().toUpperCase(), service: finalServiceType, price: Number(price), paid: payMethod === 'دين' ? 0 : Number(price), method: payMethod, notes: txNotes, startTime, endTime, beforePhoto, afterPhoto
@@ -1023,13 +902,15 @@ export default function App() {
         setEditingTxId(null);
         showToast(t.txUpdatedSuccess || 'تم تحديث العملية بنجاح', 'success');
       } else {
-        const p_wash={vehicleCategory,carModel:vehicleCategory==='سيارة'?carModel:'دراجة نارية',plate:plateNumber.trim().toUpperCase(),service:finalServiceType,price:Number(price),paid:payMethod==='دين'?0:Number(price),method:payMethod,notes:txNotes,startTime,endTime,date:todayDateStr,beforePhoto,afterPhoto};
-        const p_debt=payMethod==='دين'?{debtorName:debtorName.trim()||plateNumber.trim().toUpperCase(),phone:debtorPhone.trim(),service:finalServiceType,amount:Number(price),date:todayDateStr,addedBy:'عامل الفرع'}:null;
+        const p_wash={vehicleCategory,carModel:vehicleCategory==='سيارة'?carModel:'دراجة نارية',plate:plateNumber.trim().toUpperCase(),service:finalServiceType,price:Number(price),paid:payMethod==='دين'?0:Number(price),method:payMethod,notes:txNotes,startTime,endTime,date:todayDateStr,recordedAt:new Date().toTimeString().slice(0,8),beforePhoto,afterPhoto};
+        const p_debt=payMethod==='دين'?{debtorName:debtorName.trim()||plateNumber.trim().toUpperCase(),phone:debtorPhone.trim(),service:finalServiceType,amount:Number(price),date:todayDateStr,addedBy:currentUser.ownerName || ui.washes}:null;
         const {error}=await supabase.rpc('cw_add_wash',{p_shop:String(shopId),p_wash,p_debt});
         if(error)throw error;
         if(p_debt){setDebtorName('');setDebtorPhone('');}
         showToast(t.txAddedSuccess || 'تم حفظ العملية بنجاح', 'success');
       }
+      if (!editingTxId) setSelectedDateFilter(todayDateStr);
+      setWorkerSearchPlate('');
       setPlateNumber(''); setCarModel(''); setPrice(''); setTxNotes(''); setBeforePhoto(null); setAfterPhoto(null); setCustomServiceName('');
     } catch (e) { showToast((t.saveError || 'خطأ: ') + e.message, 'error'); }
   };
@@ -1037,17 +918,17 @@ export default function App() {
   const handleAddExpense = async (e) => {
     e.preventDefault();
     const shopId = selectedShopId;
-    if (!expTitle || !expAmount || !shopId || shopId === 'all' || shopId === 'none') return showToast(t.fillExpFieldsError || 'يرجى ملء تفاصيل المصروف', 'error');
+    if (!expTitle || !expAmount || !shopId) return showToast(t.fillExpFieldsError || 'يرجى ملء تفاصيل المصروف', 'error');
     
     try {
-      const todayDateStr = new Date().toISOString().slice(0, 10);
+      const todayDateStr = localDay();
       await addDoc(collection(db, "shops", String(shopId), "expenses"), {
         category: expCategory, 
         title: expTitle.trim(), 
         amount: Number(expAmount), 
         notes: expNotes, 
         date: todayDateStr, 
-        time: new Date().toLocaleTimeString()
+        time: new Date().toTimeString().slice(0,8)
       });
       setExpTitle(''); setExpAmount(''); setExpNotes('');
       showToast(t.expAddedSuccess || 'تم تسجيل المصروف بنجاح', 'success');
@@ -1057,24 +938,19 @@ export default function App() {
   // دالة صرف أجور العمال من قبل صاحب المغسلة (تُدرج كبند مصروف رسمي)
   const handleOwnerPayWorkerSalary = async (e) => {
     e.preventDefault();
-    if (!salaryWorkerShopId || !salaryAmount) {
-      return showToast('يرجى اختيار الفرع وإدخال مبلغ الأجر', 'error');
-    }
-
-    const targetShop = realOwnedShops.find(s => String(s.id) === String(salaryWorkerShopId));
-    if (!targetShop) return showToast('الفرع غير موجود', 'error');
-
+    if (!selectedShopId || !salaryAmount || !salaryWorker.trim()) return showToast(t.fillExpFieldsError, 'error');
     try {
-      const todayDateStr = new Date().toISOString().slice(0, 10);
-      await addDoc(collection(db, "shops", String(salaryWorkerShopId), "expenses"), {
-        category: 'رواتب وأجور العمال',
-        title: `أجر/راتب عامل: ${targetShop.workerEmail}`,
+      const todayDateStr = localDay();
+      await addDoc(collection(db, "shops", String(selectedShopId), "expenses"), {
+        category: t.expCategories[0],
+        title: t.expCategories[0] + ' · ' + salaryWorker.trim(),
         amount: Number(salaryAmount),
         notes: salaryNotes || 'دفعة راتب / يومية عامل',
         date: todayDateStr,
-        time: new Date().toLocaleTimeString()
+        time: new Date().toTimeString().slice(0,8)
       });
 
+      setSalaryWorker('');
       setSalaryAmount('');
       setSalaryNotes('');
       showToast(`تم صرف وتسجيل الأجر بمبلغ ${salaryAmount} ${t.currency || 'ليرة'} بنجاح`, 'success');
@@ -1173,24 +1049,24 @@ export default function App() {
   // دوال حساب وطباعة ومشاركة تقرير الأداء المالي
   const getOwnerReportData = () => {
     let fromD = '';
-    let toD = new Date().toISOString().slice(0, 10);
+    let toD = localDay();
 
     if (reportTimeRange === 'today') {
       fromD = toD;
     } else if (reportTimeRange === 'week') {
       const w = new Date();
       w.setDate(w.getDate() - 7);
-      fromD = w.toISOString().slice(0, 10);
+      fromD = localDay(w);
     } else if (reportTimeRange === 'month') {
       const m = new Date();
       m.setDate(1);
-      fromD = m.toISOString().slice(0, 10);
+      fromD = localDay(m);
     } else if (reportTimeRange === 'custom') {
       fromD = reportFromDate;
       toD = reportToDate;
     }
 
-    const filteredShopIds = isAllShops ? realOwnedShops.map(s => s.id) : [currentShop?.id].filter(Boolean);
+    const filteredShopIds = [selectedShopId].filter(Boolean);
 
     let reportTx = [];
     let reportExp = [];
@@ -1248,7 +1124,7 @@ export default function App() {
     return {
       fromD,
       toD,
-      shopName: isAllShops ? (t.combinedAllShopsTitle || 'جميع الفروع') : (currentShop?.name || 'مغسلتي'),
+      shopName,
       totalRevenue,
       totalExpenses,
       netProfit,
@@ -1421,86 +1297,30 @@ export default function App() {
   // حساب إجمالي أرباح ومبيعات الاشتراكات في المنصة
   totalPlatformRevenue = allClientsList.reduce((sum, c) => sum + (c.status !== 'suspended' ? Number(c.planPrice || 0) : 0), 0);
 
-  // حساب إحصائيات صاحب العمل الحالية (لنظرة عامة وكشف الحساب)
-  const targetOwnerShopIds = isAllShops
-    ? realOwnedShops.map(s => s.id)
-    : (currentShop ? [currentShop.id] : []);
-
-  let ownerFilteredTransactions = [];
-  let ownerAllTransactions = [];
-  let ownerExpensesList = [];
-  let ownerDebtsList = [];
-  let ownerRepaymentsList = [];
-
-  targetOwnerShopIds.forEach(sId => {
-    const sObj = realOwnedShops.find(sh => String(sh.id) === String(sId));
-    const txArr = (transactions[sId] || []).map(item => ({ ...item, shopId: sId, shopName: sObj?.name || 'الفرع', shopInfo: sObj }));
-    const expArr = (expenses[sId] || []).map(item => ({ ...item, shopId: sId, shopName: sObj?.name || 'الفرع' }));
-    const debtArr = (debts[sId] || []).map(item => ({ ...item, shopId: sId, shopName: sObj?.name || 'الفرع' }));
-    const repArr = (debtRepayments[sId] || []).map(item => ({ ...item, shopId: sId, shopName: sObj?.name || 'الفرع' }));
-
-    ownerAllTransactions.push(...txArr);
-    ownerExpensesList.push(...expArr);
-    ownerDebtsList.push(...debtArr);
-    ownerRepaymentsList.push(...repArr);
-  });
-
-  ownerFilteredTransactions = ownerAllTransactions.filter(tx => {
-    const matchesDate = !selectedDateFilter || tx.date === selectedDateFilter;
-    const matchesPlate = !plateSearchQuery || (tx.plate && tx.plate.toLowerCase().includes(plateSearchQuery.trim().toLowerCase()));
+  const withShop = row => ({...row, shopId:selectedShopId, shopName});
+  const ownerAllTransactions = (transactions[selectedShopId] || []).map(row => ({
+    ...withShop(row), shopInfo:currentShop
+  }));
+  const ownerExpensesList = (expenses[selectedShopId] || []).map(withShop);
+  const ownerDebtsList = (debts[selectedShopId] || []).map(withShop);
+  const ownerRepaymentsList = (debtRepayments[selectedShopId] || []).map(withShop);
+  const visibleWashes = activeTab === 'washes' ? ownerAllTransactions.filter(item => {
+    const matchesDate = !selectedDateFilter || item.date === selectedDateFilter;
+    const matchesPlate = !workerSearchPlate || String(item.plate || '').toLowerCase().includes(workerSearchPlate.trim().toLowerCase());
     return matchesDate && matchesPlate;
-  });
-
+  }).sort((a,b) => (b.date || '').localeCompare(a.date || '') ||
+    (b.recordedAt || b.startTime || '').localeCompare(a.recordedAt || a.startTime || '')) : [];
+  const shopData = {
+    washes:ownerAllTransactions, expenses:ownerExpensesList,
+    debts:ownerDebtsList, repayments:ownerRepaymentsList
+  };
   const ownerCashCollected = ownerAllTransactions.filter(tItem => tItem.method === 'كاش').reduce((s, i) => s + Number(i.paid || 0), 0)
     + ownerRepaymentsList.filter(r => r.method === 'كاش').reduce((s, i) => s + Number(i.amount || 0), 0);
   const ownerBankCollected = ownerAllTransactions.filter(tItem => tItem.method === 'بنك').reduce((s, i) => s + Number(i.paid || 0), 0)
     + ownerRepaymentsList.filter(r => r.method === 'بنك').reduce((s, i) => s + Number(i.amount || 0), 0);
-  const ownerTotalPendingDebts = ownerDebtsList.reduce((s, i) => s + Number(i.amount || 0), 0);
   const ownerTotalExpenses = ownerExpensesList.reduce((s, i) => s + Number(i.amount || 0), 0);
   const ownerNetProfit = (ownerCashCollected + ownerBankCollected) - ownerTotalExpenses;
-  const dashboardToday = new Date().toISOString().slice(0, 10);
-  const dashboardMonth = dashboardToday.slice(0, 7);
-  const dashboardYear = dashboardToday.slice(0, 4);
-  const sumOperations = (list, predicate) => list.filter(predicate).reduce((sum, item) => sum + Number(item.price || item.amount || 0), 0);
-  const dailyOperations = ownerAllTransactions.filter(item => item.date === dashboardToday);
-  const monthlyOperations = ownerAllTransactions.filter(item => String(item.date || '').startsWith(dashboardMonth));
-  const yearlyOperations = ownerAllTransactions.filter(item => String(item.date || '').startsWith(dashboardYear));
-  const dailyRevenue = sumOperations(dailyOperations, () => true);
-  const monthlyRevenue = sumOperations(monthlyOperations, () => true);
-  const yearlyRevenue = sumOperations(yearlyOperations, () => true);
-  const dailyExpenses = ownerExpensesList.filter(item => item.date === dashboardToday).reduce((sum,item)=>sum+Number(item.amount||0),0);
-  const dailyCashNet = dailyOperations.reduce((sum,item)=>sum+Number(item.paid||0),0)-dailyExpenses;
-  const weeklyNow = new Date();
-  const localISODate = (date) => [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
-  const weekStart = new Date(weeklyNow.getFullYear(),weeklyNow.getMonth(),weeklyNow.getDate()-((weeklyNow.getDay()+6)%7));
-  const weekEnd = new Date(weekStart.getFullYear(),weekStart.getMonth(),weekStart.getDate()+7);
-  const weekFrom = localISODate(weekStart), weekUntil = localISODate(weekEnd);
-  const inThisWeek = date => String(date||'').slice(0,10)>=weekFrom && String(date||'').slice(0,10)<weekUntil;
-  const weeklyOperations = ownerAllTransactions.filter(item=>inThisWeek(item.date));
-  const weeklyCashReceipts = weeklyOperations.filter(item=>item.method==='كاش').reduce((sum,item)=>sum+Number(item.paid||0),0)
-    + ownerRepaymentsList.filter(item=>item.method==='كاش' && inThisWeek(item.date)).reduce((sum,item)=>sum+Number(item.amount||0),0);
-  const weeklyCashExpenses = ownerExpensesList.filter(item=>inThisWeek(item.date)).reduce((sum,item)=>sum+Number(item.amount||0),0);
-  const weeklyCashNet = weeklyCashReceipts - weeklyCashExpenses;
-  const periodOperations = dashboardPeriod==='day'?dailyOperations:dashboardPeriod==='week'?weeklyOperations:dashboardPeriod==='month'?monthlyOperations:yearlyOperations;
-  const periodDateMatch = date => dashboardPeriod==='day'?String(date||'').slice(0,10)===dashboardToday:dashboardPeriod==='week'?inThisWeek(date):dashboardPeriod==='month'?String(date||'').startsWith(dashboardMonth):String(date||'').startsWith(dashboardYear);
-  const periodExpenses = ownerExpensesList.filter(item=>periodDateMatch(item.date));
-  const periodRepayments = ownerRepaymentsList.filter(item=>periodDateMatch(item.date));
-  const periodRevenue = periodOperations.reduce((sum,item)=>sum+Number(item.price||item.amount||0),0);
-  const periodCashReceipts = periodOperations.filter(item=>item.method==='كاش').reduce((sum,item)=>sum+Number(item.paid||0),0)+periodRepayments.filter(item=>item.method==='كاش').reduce((sum,item)=>sum+Number(item.amount||0),0);
-  const periodExpenseTotal = periodExpenses.reduce((sum,item)=>sum+Number(item.amount||0),0);
-  const periodCashNet = periodCashReceipts-periodExpenseTotal;
-  const periodDebtTotal = periodOperations.filter(item=>item.method==='دين').reduce((sum,item)=>sum+Number(item.price||0),0);
-  const periodRecentItems = [...periodOperations.map(item=>({...item,kind:'غسيل',displayAmount:Number(item.price||0),sortDate:item.date})),...periodExpenses.map(item=>({...item,kind:'مصروف',displayAmount:-Number(item.amount||0),sortDate:item.date})),...periodRepayments.map(item=>({...item,kind:'تسديد دين',displayAmount:Number(item.amount||0),sortDate:item.date}))].sort((a,b)=>String(b.sortDate||'').localeCompare(String(a.sortDate||''))).slice(0,6);
-  const periodServiceTotals = periodOperations.reduce((acc,item)=>{const name=item.service||'أخرى';acc[name]=(acc[name]||0)+1;return acc;},{});
-  const periodTopServices = Object.entries(periodServiceTotals).sort((a,b)=>b[1]-a[1]).slice(0,5);
-
-
-  const serviceSummary = Object.values(ownerAllTransactions.reduce((acc,item)=>{const key=item.service||'أخرى';acc[key]=(acc[key]||0)+Number(item.price||0);return acc;},{})).sort((a,b)=>b-a).slice(0,4);
-  const serviceNames = Object.keys(ownerAllTransactions.reduce((acc,item)=>{const key=item.service||'أخرى';acc[key]=(acc[key]||0)+Number(item.price||0);return acc;},{})).sort((a,b)=>{const totals=ownerAllTransactions.reduce((acc,item)=>{const key=item.service||'أخرى';acc[key]=(acc[key]||0)+Number(item.price||0);return acc;},{});return totals[b]-totals[a];}).slice(0,4);
-  const recentDashboardItems = [...ownerAllTransactions.map(item=>({...item,kind:'غسيل',displayAmount:Number(item.price||0),sortDate:item.date})),...ownerExpensesList.map(item=>({...item,kind:'مصروف',displayAmount:-Number(item.amount||0),sortDate:item.date})),...ownerRepaymentsList.map(item=>({...item,kind:'تسديد دين',displayAmount:Number(item.amount||0),sortDate:item.date}))].sort((a,b)=>String(b.sortDate||'').localeCompare(String(a.sortDate||''))).slice(0,5);
-
-  // بيانات التقرير الشامل لصاحب العمل
-  const currentReportStats = currentUser?.role === 'owner' ? getOwnerReportData() : null;
+  const currentReportStats = currentUser?.role === 'owner' && activeTab === 'reports' ? getOwnerReportData() : null;
 
   // النوافذ المساعدة
   const renderToastComponent = () => {
@@ -1649,7 +1469,7 @@ export default function App() {
   };
 
   // دالة الشريط الجانبي الموحد بتصميم تطبيقات الموبايل (Slide-Over Mobile Drawer) مع تصحيح وتوضيح الأسماء في البار العلوي
-  const renderMobileSidebarDrawer = (menuItems, currentActiveKey, onSelectTab, roleTitle, roleSubtitle, showOwnerShopSelector = false) => {
+  const renderMobileSidebarDrawer = (menuItems, currentActiveKey, onSelectTab, roleTitle, roleSubtitle) => {
     if (!isSidebarOpen) return null;
     return (
       <div className="fixed inset-0 z-50 flex">
@@ -1685,47 +1505,6 @@ export default function App() {
               </button>
             </div>
 
-            {/* معلومات الباقة واختيار الفرع داخل الشريط الجانبي لصاحب المغسلة */}
-            {showOwnerShopSelector && (
-              <div className="space-y-2.5 pt-2 border-t border-slate-800/80">
-                <div className="bg-slate-900/90 p-3 rounded-2xl border border-slate-800 text-[11px] space-y-1">
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-400">{t.packageCounterLabel || 'صلاحية الباقة:'}</span>
-                    <span className="font-bold text-blue-400">{masterOwnerAccount.subscriptionType || t.trialPackageName}</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-400">{t.expiresIn || 'تنتهي في:'}</span>
-                    <span className="font-bold text-emerald-400">{masterOwnerAccount.subscriptionExpiry || '-'}</span>
-                  </div>
-                </div>
-
-                {/* تعميم إلى عمال الفرع */}
-                {realOwnedShops.length > 0 && (
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-slate-400 block px-1">
-                      {t.selectedBranchLabel || 'الفرع المعروض'}:
-                    </label>
-                    <select
-                      value={selectedShopId}
-                      onChange={e => {
-                        setSelectedShopId(e.target.value === 'all' ? 'all' : (Number(e.target.value) || e.target.value));
-                        setIsSidebarOpen(false);
-                      }}
-                      className="w-full bg-slate-900 text-white text-xs font-bold px-3 py-2.5 rounded-xl border border-slate-800 outline-none cursor-pointer"
-                    >
-                      <option value="all">
-                        📊 {(t.combinedReportOption || 'تقرير شامل ({count} فروع)').replace('{count}', realOwnedShops.length)}
-                      </option>
-                      {realOwnedShops.map(shop => (
-                        <option key={shop.id} value={shop.id}>
-                          🏪 {shop.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
 
           {/* قائمة أقسام التطبيق داخل الشريط الجانبي */}
@@ -1850,41 +1629,26 @@ export default function App() {
     { id: 'report', label: t.subscriptionsReportTab || 'تقارير العملاء ومبيعات الاشتراكات', icon: FileSpreadsheet } // تم استكمال وإثراء هذا القسم بالكامل
   ];
 
-  const ownerMenuItems = [
-    { id: 'dashboard', label: t.overviewTab || 'نظرة عامة والمالية', icon: PieChart },
-    { id: 'accounting', label: t.accountingTab || 'كشف الحسابات', icon: Wallet },
-    { id: 'reports', label: t.reportsTab || 'التقارير المالية والتشغيلية', icon: BarChart3 },
-    { id: 'profile', label: t.profileTab || 'بيانات الحساب', icon: Settings },
-    { id: 'washes', label: t.workerWashesTab || 'تسجيل واستقبال السيارات', icon: Car },
-    { id: 'expenses', label: t.workerExpensesTab || 'المصروفات اليومية', icon: Wallet },
-    { id: 'debts', label: t.workerDebtsTab || 'الديون والتحصيل', icon: CheckSquare, badge: (debts[selectedShopId] || []).length }
-  ];
-
-  const workerMenuItems = [
-    { id: 'washes', label: t.workerWashesTab || 'تسجيل واستقبال السيارات', icon: Car },
-    { id: 'expenses', label: t.workerExpensesTab || 'مصروفات الفرع اليومية', icon: Wallet },
-    { id: 'debts', label: t.workerDebtsTab || 'الديون والتحصيل', icon: CheckSquare, badge: (debts[currentUser?.shopId] || []).length }
-  ];
-
   return (
-    <div className="min-h-screen bg-slate-100 font-sans pb-10" dir={t.dir || 'rtl'}>
+    <div className={currentUser?.role==='programmer' ? 'min-h-screen bg-slate-100 font-sans pb-10' : 'cw-app'} dir={t.dir || 'rtl'}>
       {renderToastComponent()}
       {renderConfirmModal()}
 
       {/* ================= 🚪 شاشة تسجيل الدخول واستعادة كلمة المرور ================= */}
       {!currentUser && (
-        <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 font-sans relative" dir={t.dir || 'rtl'}>
+        <div className="cw-login min-h-screen flex items-center justify-center p-4 font-sans relative" dir={t.dir || 'rtl'}>
           <div className="absolute top-4 end-4 z-20">
-            <div className="flex gap-1.5 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-800 shadow-md">
-              <button onClick={() => handleLanguageChange('ar')} className={`px-2.5 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${lang === 'ar' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}`}>🇸🇦</button>
-              <button onClick={() => handleLanguageChange('tr')} className={`px-2.5 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${lang === 'tr' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}`}>🇹🇷</button>
-              <button onClick={() => handleLanguageChange('en')} className={`px-2.5 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${lang === 'en' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}`}>🇺🇸</button>
+            <div className="flex gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-800 shadow-md">
+              <button onClick={() => handleLanguageChange('ar')} className={`px-2.5 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${lang === 'ar' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-blue-600'}`}>🇸🇦</button>
+              <button onClick={() => handleLanguageChange('tr')} className={`px-2.5 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${lang === 'tr' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-blue-600'}`}>🇹🇷</button>
+              <button onClick={() => handleLanguageChange('en')} className={`px-2.5 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${lang === 'en' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-blue-600'}`}>🇺🇸</button>
             </div>
           </div>
 
-          <div className="bg-white p-6 sm:p-8 rounded-3xl shadow-2xl max-w-md w-full space-y-6 border border-slate-100 animate-in fade-in zoom-in-95 duration-200">
-            <div className="bg-gradient-to-tr from-blue-600 to-indigo-600 text-white p-4 rounded-3xl w-16 h-16 sm:w-20 sm:h-20 flex items-center justify-center mx-auto shadow-lg shadow-blue-500/25">
-              {isForgotPasswordView ? <KeyRound size={36} /> : <Car size={36} />}
+          <div className="cw-login-panel bg-white p-6 sm:p-8 rounded-3xl max-w-md w-full space-y-6 border border-slate-100">
+            <div className="cw-brand">
+              {isForgotPasswordView || isRecovery ? <KeyRound size={36}/> : <img src={carLogo} width="106" alt=""/>}
+              <strong>BURUJ DEV</strong><small>CAR WASH</small>
             </div>
 
             <div className="text-center">
@@ -1994,8 +1758,7 @@ export default function App() {
             programmerTab,
             (id) => { setProgrammerTab(id); setSelectedClientEmail(null); },
             t.programmerTitle || 'لوحة الإدارة العامة',
-            t.programmerSubtitle || 'لوحة المدير العام • السوبر أدمن',
-            false
+            t.programmerSubtitle || 'لوحة المدير العام • السوبر أدمن'
           )}
 
           {renderMobileTopBar(
@@ -2464,71 +2227,22 @@ export default function App() {
         </div>
       )}
 
-      {/* ================= 👔 واجهة صاحب المغسلة (تطبيق موبايل + شريط جانبي كامل) ================= */}
-      {currentUser && currentUser.role === 'owner' && !['washes','expenses','debts'].includes(activeTab) && (
-        <div className="modern-owner min-h-screen font-sans pb-12" dir={t.dir || 'rtl'}>
-          <aside className="modern-desktop-sidebar" aria-label="القائمة الرئيسية"><div className="modern-sidebar-brand"><Car size={29}/><div><strong>BURUJ DEV</strong><small>إدارة المغسلة</small></div></div><div className="modern-sidebar-links">{ownerMenuItems.map(item=><button type="button" key={item.id} className={activeTab===item.id?'active':''} onClick={()=>setActiveTab(item.id)}><item.icon size={20}/><span>{item.label}</span></button>)}</div></aside>
-          <nav className="modern-mobile-bottom" aria-label="التنقل السريع">{[{id:'dashboard',label:'الرئيسية',icon:PieChart},{id:'washes',label:'السيارات',icon:Car},{id:'expenses',label:'المصاريف',icon:Wallet},{id:'debts',label:'الديون',icon:CheckSquare}].map(item=><button type="button" key={item.id} className={activeTab===item.id?'active':''} onClick={()=>setActiveTab(item.id)}><item.icon size={21}/><span>{item.label}</span></button>)}<button type="button" onClick={()=>setIsSidebarOpen(true)}><Menu size={21}/><span>المزيد</span></button></nav>
-          {renderMobileSidebarDrawer(
-            ownerMenuItems,
-            activeTab,
-            (id) => setActiveTab(id),
-            currentUser.ownerName || (t.ownerDashboard || 'لوحة الإدارة'),
-            t.ownerSubtitle || 'مالك مغسلة',
-            true
+      {currentUser?.role === 'owner' && (
+        <ShopShell user={currentUser} lang={lang} t={t} tab={activeTab}
+          navigate={navigate} notices={(announcements[selectedShopId] || []).length}>
+          {['dashboard','activity','services','customers'].includes(activeTab) && (
+            <Dashboard tab={activeTab} lang={lang} t={t} data={shopData}
+              period={dashboardPeriod} changePeriod={setDashboardPeriod}
+              anchor={dashboardDate} setAnchor={setDashboardDate}
+              navigate={navigate} translateService={translateServiceType} translatePayment={translatePaymentMethod}
+              invoice={setSelectedInvoice} edit={tx => { handleStartEditTransaction(tx); navigate('washes'); }}
+              share={handleShareWhatsApp} remove={handleDeleteTransactionByOwner}/>
           )}
-
-          {renderMobileTopBar(
-            currentUser.ownerName || (t.ownerDashboard || 'لوحة الإدارة'),
-            isAllShops ? (t.combinedAllShopsTitle || 'جميع الفروع') : (currentShop?.name || ''),
-            ownerMenuItems.find(i => i.id === activeTab)?.label || '',
-            '🏪 محل واحد'
-          )}
-
-          <main className="modern-owner-main mx-auto px-3.5 pt-4 space-y-4">
-            {/* ================= 1. تبويب نظرة عامة والمالية ================= */}
-            {activeTab === 'dashboard' && (
-              <div className="space-y-4 animate-in fade-in duration-200">
-                <section className="modern-hero">
-                  <div className="modern-hero-copy">
-                    <span className="modern-eyebrow">BURUJ DEV • CAR WASH</span>
-                    <h1>مرحباً بك في مغسلتك 👋</h1>
-                    <p>كل عملياتك وحساباتك بمكان واحد، من اللابتوب أو الجوال.</p>
-                    <div className="modern-hero-actions">
-                      <button type="button" onClick={()=>setActiveTab('washes')}><Car size={18}/> تسجيل سيارة</button>
-                      <button type="button" onClick={()=>setActiveTab('reports')}><BarChart3 size={18}/> التقارير</button>
-                    </div>
-                  </div>
-                  <div className="modern-hero-photo"><img src="https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1100&q=85" alt="صورة سيارة رياضية حقيقية" loading="eager" onError={(event) => { event.currentTarget.style.display = 'none'; }} /></div>
-                </section>
-                <section className="modern-period-picker"><span>عرض البيانات حسب الفترة:</span><div className="modern-period-buttons">{[['day','اليومية'],['week','الأسبوعية'],['month','الشهرية'],['year','السنوية']].map(([key,label])=><button type="button" key={key} aria-pressed={dashboardPeriod===key} className={dashboardPeriod===key?'is-selected':''} onClick={()=>setDashboardPeriod(key)}>{label}</button>)}</div></section>
-                <section className="modern-stats-grid">{[
-                  {label:'عمليات الفترة',value:periodOperations.length,suffix:'عملية',icon:Car,color:'cyan'},
-                  {label:'إيرادات الفترة',value:periodRevenue,suffix:t.currency,icon:BarChart3,color:'blue'},
-                  {label:'صافي النقد',value:periodCashNet,suffix:t.currency,icon:Wallet,color:'green'},
-                  {label:'مصاريف الفترة',value:periodExpenseTotal,suffix:t.currency,icon:Wallet,color:'rose'},
-                  {label:'ديون العمليات',value:periodDebtTotal,suffix:t.currency,icon:CheckSquare,color:'amber'},
-                  {label:'المقبوضات النقدية',value:periodCashReceipts,suffix:t.currency,icon:Banknote,color:'violet'}
-                ].map((stat,i)=><article key={i} className={`modern-stat modern-stat-${stat.color}`}><div className="modern-stat-head"><span>{stat.label}</span><stat.icon size={23}/></div><strong>{Number(stat.value||0).toLocaleString(lang==='ar'?'ar':'en-US')} <small>{stat.suffix}</small></strong></article>)}</section>
-                <section className="modern-insights"><article className="modern-panel"><h2><Clock size={20}/> آخر عمليات الفترة</h2>{periodRecentItems.length===0?<p className="modern-empty">لا توجد عمليات خلال هذه الفترة</p>:periodRecentItems.map((item,index)=><div className="modern-data-row" key={`${item.kind}-${item.id||index}`}><span><Car size={17}/>{item.kind}{item.plate?` • ${item.plate}`:''}</span><b>{item.displayAmount>0?'+':''}{item.displayAmount} {t.currency}</b></div>)}</article><article className="modern-panel"><h2><Award size={20}/> أفضل خدمات الفترة</h2>{periodTopServices.length===0?<p className="modern-empty">لا توجد خدمات خلال هذه الفترة</p>:periodTopServices.map(([name,count])=><div className="modern-data-row" key={name}><span><Award size={17}/>{translateServiceType(name)}</span><b>{count} عملية</b></div>)}</article></section>
-                <section className="modern-quick-actions">
-                  <h2>الوصول السريع</h2>
-                  <div className="modern-action-grid">
-                    {[
-                      {id:'washes',label:'تسجيل واستقبال السيارات',icon:Car},
-                      {id:'expenses',label:'المصاريف اليومية',icon:Wallet},
-                      {id:'debts',label:'الديون والتحصيل',icon:CheckSquare},
-                      {id:'reports',label:'التقارير',icon:BarChart3},
-                      {id:'accounting',label:'كشف الحسابات',icon:FileSpreadsheet},
-                      {id:'profile',label:'بيانات الحساب',icon:Settings}
-                    ].map(item=><button type="button" key={item.id} onClick={()=>setActiveTab(item.id)}><item.icon size={24}/><span>{item.label}</span></button>)}
-                  </div>
-                </section>
-                {/* تعميم إلى عمال الفرع */}
+          {activeTab === 'alerts' && (
                 <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3">
                   <div className="flex items-center gap-2">
                     <Bell size={17} className="text-amber-500" />
-                    <h3 className="font-black text-sm text-slate-900">{t.workerAnnouncementsTitle || 'تعميم إلى عمال الفرع'}</h3>
+                    <h3 className="font-black text-sm text-slate-900">{ui.alertsTitle}</h3>
                   </div>
                   <form onSubmit={handleAddAnnouncement} className="space-y-2.5">
                     <input
@@ -2561,150 +2275,7 @@ export default function App() {
                     </div>
                   ))}
                 </div>
-
-                {/* صرف رواتب وأجور العمال */}
-                <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3">
-                  <div className="flex items-center gap-2">
-                    <Banknote size={17} className="text-emerald-600" />
-                    <h3 className="font-black text-sm text-slate-900">{t.workerSalariesTitle || 'صرف رواتب وأجور العمال'}</h3>
-                  </div>
-                  <form onSubmit={handleOwnerPayWorkerSalary} className="space-y-2.5">
-                    <select
-                      value={salaryWorkerShopId}
-                      onChange={e => setSalaryWorkerShopId(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50"
-                      required
-                    >
-                      <option value="">{t.workerSelectLabel}</option>
-                      {realOwnedShops.map(sh => (
-                        <option key={sh.id} value={sh.id}>🏪 {sh.name} ({sh.workerEmail})</option>
-                      ))}
-                    </select>
-                    <input
-                      type="number"
-                      placeholder={t.salaryAmount}
-                      value={salaryAmount}
-                      onChange={e => setSalaryAmount(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50"
-                      required
-                    />
-                    <input
-                      type="text"
-                      placeholder={t.notesOptional}
-                      value={salaryNotes}
-                      onChange={e => setSalaryNotes(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50"
-                    />
-                    <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer">
-                      {t.paySalaryBtn}
-                    </button>
-                  </form>
-                </div>
-
-                {/* سجل حركة السيارات */}
-                <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3">
-                  <h3 className="font-black text-sm text-slate-900">
-                    🚗 {t.carMovementLog} ({ownerFilteredTransactions.length})
-                  </h3>
-                  <div className="space-y-2">
-                    <input
-                      type="text"
-                      placeholder={t.searchPlatePlaceholder}
-                      value={plateSearchQuery}
-                      onChange={e => setPlateSearchQuery(e.target.value)}
-                      className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50"
-                    />
-                    <div className="flex gap-1.5">
-                      <input
-                        type="date"
-                        value={selectedDateFilter}
-                        onChange={e => setSelectedDateFilter(e.target.value)}
-                        className="flex-1 px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-slate-50"
-                      />
-                      <button onClick={() => setSelectedDateFilter(new Date().toISOString().slice(0, 10))} className="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-bold cursor-pointer">
-                        {t.today}
-                      </button>
-                      <button onClick={() => setSelectedDateFilter('')} className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer">
-                        {t.allRecords}
-                      </button>
-                    </div>
-                  </div>
-
-                  {ownerFilteredTransactions.length === 0 ? (
-                    <p className="text-xs text-slate-400 text-center py-6">{t.noCarsRegisteredDate}</p>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {ownerFilteredTransactions.map(tx => (
-                        <div key={tx.id} className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-2">
-                          <div className="flex justify-between items-center">
-                            <span className="font-black text-xs text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-lg border border-blue-200" dir="ltr">{tx.plate}</span>
-                            <span className="font-black text-xs text-emerald-700">{tx.price} {t.currency}</span>
-                          </div>
-                          <p className="text-xs font-bold text-slate-800">{translateVehicleCategory(tx.vehicleCategory)} {tx.carModel ? `• ${tx.carModel}` : ''}</p>
-                          <p className="text-[11px] text-slate-500">{translateServiceType(tx.service)} • {translatePaymentMethod(tx.method)} • {tx.date}</p>
-                          <div className="flex gap-2 pt-2 border-t border-slate-200/80">
-                            <button onClick={() => setSelectedInvoice(tx)} className="flex-1 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer flex items-center justify-center gap-1">
-                              <Printer size={13} /> {t.printInvoiceBtn}
-                            </button>
-                            <button onClick={() => handleShareWhatsApp(tx)} className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer">
-                              <Share2 size={13} />
-                            </button>
-                            <button onClick={() => handleDeleteTransactionByOwner(tx.shopId, tx.id)} className="px-2.5 py-1.5 rounded-xl bg-red-50 text-red-600 text-xs font-bold cursor-pointer">
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* ================= 2. تبويب إدارة الفروع ================= */}
-            {activeTab === 'addShop' && (
-              <div className="space-y-4 animate-in fade-in duration-200">
-                <form onSubmit={handleOwnerSaveShop} className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3">
-                  <div className="flex justify-between items-center">
-                    <h3 className="font-black text-sm text-slate-900">
-                      {editingShopId ? t.editShopTitle : t.addNewShopTitle}
-                    </h3>
-                    {editingShopId && (
-                      <button type="button" onClick={() => { setEditingShopId(null); setNewShopName(''); setNewWorkerEmail(''); setNewWorkerPass(''); }} className="text-xs text-red-600 font-bold cursor-pointer">
-                        {t.cancelEdit}
-                      </button>
-                    )}
-                  </div>
-                  <input type="text" placeholder={t.shopNamePlaceholder} value={newShopName} onChange={e => setNewShopName(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50" required />
-                  <input type="text" placeholder={t.shopPhoneLabel + ' (11 رقم)'} value={newShopPhone} onChange={e => handlePhoneInputChange(e, setNewShopPhone)} maxLength={11} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50" />
-                  <input type="text" placeholder={t.shopAddressPlaceholder} value={newShopAddress} onChange={e => setNewShopAddress(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50" />
-                  <button type="submit" className="w-full py-3 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer">
-                    {editingShopId ? t.saveShopEditBtn : t.addNewShopBtn}
-                  </button>
-                </form>
-
-                <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3">
-                  <h3 className="font-black text-sm text-slate-900">{t.registeredBranchesTitle} ({realOwnedShops.length}/{masterOwnerAccount.maxAllowedShops || 1})</h3>
-                  {realOwnedShops.map(shop => (
-                    <div key={shop.id} className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2">
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <h4 className="font-black text-slate-900 text-xs">🏪 {shop.name}</h4>
-                          <p className="text-[11px] text-slate-500">{shop.workerEmail}</p>
-                        </div>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${shop.status === 'suspended' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>
-                          {shop.status === 'suspended' ? t.suspendedStatus : t.activeStatus}
-                        </span>
-                      </div>
-                      <div className="flex gap-2 pt-2 border-t border-slate-200/80">
-                        <button onClick={() => handleStartEditShop(shop)} className="flex-1 py-1.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-bold cursor-pointer">{t.edit}</button>
-                        <button onClick={() => handleDeleteShopByOwner(shop.id)} className="flex-1 py-1.5 rounded-xl bg-red-50 text-red-700 text-xs font-bold cursor-pointer">{t.delete}</button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+          )}
 
             {/* ================= 3. تبويب كشف الحسابات ================= */}
             {activeTab === 'accounting' && (
@@ -2735,7 +2306,7 @@ export default function App() {
                   <div className="space-y-2.5">
                     <h4 className="font-black text-xs text-slate-900">{t.customerDebtsRecord}</h4>
                     {ownerDebtsList.length === 0 ? (
-                      <p className="text-xs text-slate-400 bg-slate-50 p-3 rounded-2xl">{t.noDebtsForCurrentShop}</p>
+                      <p className="text-xs text-slate-400 bg-slate-50 p-3 rounded-2xl">{ui.emptyDebts}</p>
                     ) : (
                       ownerDebtsList.map(d => (
                         <div key={d.id} className="p-3 rounded-2xl border border-amber-200 bg-amber-50/50 space-y-2">
@@ -2766,7 +2337,7 @@ export default function App() {
                   <div className="space-y-2.5">
                     <h4 className="font-black text-xs text-slate-900">{t.expensesDetails}</h4>
                     {ownerExpensesList.length === 0 ? (
-                      <p className="text-xs text-slate-400 bg-slate-50 p-3 rounded-2xl">{t.noExpensesForShop}</p>
+                      <p className="text-xs text-slate-400 bg-slate-50 p-3 rounded-2xl">{ui.emptyExpenses}</p>
                     ) : (
                       ownerExpensesList.map(exp => (
                         <div key={exp.id} className="p-3 rounded-2xl border border-slate-200 bg-slate-50 flex justify-between items-center">
@@ -2942,6 +2513,8 @@ export default function App() {
 
             {/* ================= 5. تبويب بيانات الحساب ================= */}
             {activeTab === 'profile' && (
+              <div className="cw-split">
+                <Preferences account={masterOwnerAccount} lang={lang} t={t} changeLanguage={handleLanguageChange} logout={handleLogout}/>
               <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-4 animate-in fade-in duration-200">
                 <h3 className="font-black text-sm text-slate-900">{t.profileAndTaxTitle}</h3>
                 <form onSubmit={handleSaveOwnerProfile} className="space-y-3">
@@ -2970,34 +2543,9 @@ export default function App() {
                   </button>
                 </form>
               </div>
+              </div>
             )}
-          </main>
-        </div>
-      )}
-
-      {/* ================= 🧽 واجهة عامل الفرع (موبايل + شريط جانبي مع بحث النمرة والخدمات المصححة وخيار "أخرى") ================= */}
-      {currentUser && currentUser.role === 'owner' && ['washes','expenses','debts'].includes(activeTab) && (
-        <div className="modern-owner min-h-screen font-sans pb-12" dir={t.dir || 'rtl'}>
-          <aside className="modern-desktop-sidebar" aria-label="القائمة الرئيسية"><div className="modern-sidebar-brand"><Car size={29}/><div><strong>BURUJ DEV</strong><small>إدارة المغسلة</small></div></div><div className="modern-sidebar-links">{ownerMenuItems.map(item=><button type="button" key={item.id} className={activeTab===item.id?'active':''} onClick={()=>setActiveTab(item.id)}><item.icon size={20}/><span>{item.label}</span></button>)}</div></aside>
-          <nav className="modern-mobile-bottom" aria-label="التنقل السريع">{[{id:'dashboard',label:'الرئيسية',icon:PieChart},{id:'washes',label:'السيارات',icon:Car},{id:'expenses',label:'المصاريف',icon:Wallet},{id:'debts',label:'الديون',icon:CheckSquare}].map(item=><button type="button" key={item.id} className={activeTab===item.id?'active':''} onClick={()=>setActiveTab(item.id)}><item.icon size={21}/><span>{item.label}</span></button>)}<button type="button" onClick={()=>setIsSidebarOpen(true)}><Menu size={21}/><span>المزيد</span></button></nav>
-          {renderMobileSidebarDrawer(
-            ownerMenuItems,
-            activeTab,
-            (id) => setActiveTab(id),
-            currentUser.ownerName || (t.ownerDashboard || 'إدارة المحل'),
-            t.ownerSubtitle || 'إدارة المحل',
-            false
-          )}
-
-          {renderMobileTopBar(
-            currentUser.ownerName || (t.ownerDashboard || 'إدارة المحل'),
-            currentShop?.name || '',
-            ownerMenuItems.find(i => i.id === activeTab)?.label || '',
-            `🚗 ${(transactions[selectedShopId] || []).length}`
-          )}
-
-          <main className="max-w-lg mx-auto px-3.5 pt-4 space-y-4">
-            {(announcements[selectedShopId] || []).length > 0 && (
+            {['washes','expenses','debts'].includes(activeTab) && (announcements[selectedShopId] || []).length > 0 && (
               <div className="bg-amber-50 border border-amber-200 p-3.5 rounded-2xl space-y-1.5">
                 {announcements[selectedShopId].map(ann => (
                   <div key={ann.id} className="flex items-start gap-2 text-xs text-amber-900">
@@ -3012,7 +2560,7 @@ export default function App() {
             )}
 
             {activeTab === 'washes' && (
-              <div className="space-y-4">
+              <div className="cw-split">
                 <form onSubmit={handleAddTransaction} className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3.5">
                   <h3 className="font-black text-sm text-slate-900">
                     {editingTxId ? t.editVehicleInfo : t.registerNewWash}
@@ -3054,7 +2602,7 @@ export default function App() {
                       ))}
                     </select>
 
-                    {serviceType === 'أخرى' && (
+                    {serviceType === t.servicesList.at(-1) && (
                       <input 
                         type="text" 
                         placeholder={t.customServicePlaceholder || 'اكتب اسم الخدمة الجديدة التي قدمتها للزبون...'} 
@@ -3118,8 +2666,8 @@ export default function App() {
                   </button>
                 </form>
 
-                {/* سجل حركة السيارات مع خيار البحث الفوري برقم النمرة للعامل */}
-                <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3">
+                {/* سجل حركة السيارات */}
+                <div className="cw-car-log bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3">
                   <div className="flex flex-col gap-2">
                     <div className="flex justify-between items-center">
                       <h3 className="font-black text-sm text-slate-900">{t.carMovementLog}</h3>
@@ -3130,7 +2678,7 @@ export default function App() {
                       <Search size={15} className="absolute top-3 end-3 text-slate-400" />
                       <input 
                         type="text" 
-                        placeholder={t.workerPlateSearchPlaceholder || '🔍 ابحث برقم النمرة (اللوحة)...'} 
+                        placeholder={t.searchPlatePlaceholder || t.plateNumber}
                         value={workerSearchPlate} 
                         onChange={e => setWorkerSearchPlate(e.target.value)} 
                         className="w-full px-3.5 py-2.5 pr-9 rounded-xl border border-slate-200 text-xs bg-slate-50 font-bold uppercase outline-none"
@@ -3139,12 +2687,8 @@ export default function App() {
                   </div>
 
                   <div className="space-y-2.5">
-                    {(transactions[currentUser.shopId] || [])
-                      .filter(item => {
-                        const matchesDate = !selectedDateFilter || item.date === selectedDateFilter;
-                        const matchesPlate = !workerSearchPlate || (item.plate && item.plate.toLowerCase().includes(workerSearchPlate.trim().toLowerCase()));
-                        return matchesDate && matchesPlate;
-                      })
+                    {visibleWashes.length === 0 && <p className="text-sm text-center text-slate-500 py-6">{t.noCarsRegisteredDate}</p>}
+                    {visibleWashes
                       .map(tx => (
                         <div key={tx.id} className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2">
                           <div className="flex justify-between items-center">
@@ -3155,8 +2699,8 @@ export default function App() {
                           <p className="text-[11px] text-slate-500">{translateServiceType(tx.service)} • {translatePaymentMethod(tx.method)}</p>
                           <div className="flex gap-2 pt-2 border-t border-slate-200/80">
                             <button onClick={() => handleStartEditTransaction(tx)} className="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-bold cursor-pointer">{t.edit}</button>
-                            <button onClick={() => setSelectedInvoice({ ...tx, shopName: currentUser.shopName, shopInfo: currentUser.shopInfo })} className="flex-1 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">{t.printInvoiceBtn}</button>
-                            <button onClick={() => handleShareWhatsApp({ ...tx, shopName: currentUser.shopName, shopInfo: currentUser.shopInfo })} className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer">
+                            <button onClick={() => setSelectedInvoice(tx)} className="flex-1 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">{t.printInvoiceBtn}</button>
+                            <button onClick={() => handleShareWhatsApp(tx)} className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer">
                               <Share2 size={13} />
                             </button>
                           </div>
@@ -3168,7 +2712,8 @@ export default function App() {
             )}
 
             {activeTab === 'expenses' && (
-              <div className="space-y-4">
+              <div className="cw-split">
+                <div className="space-y-4">
                 <form onSubmit={handleAddExpense} className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3">
                   <h3 className="font-black text-sm text-slate-900">{t.recordExpenseFor}</h3>
                   <select value={expCategory} onChange={e => setExpCategory(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50">
@@ -3183,10 +2728,39 @@ export default function App() {
                     {t.deductAndSaveExp}
                   </button>
                 </form>
-
+                <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Banknote size={17} className="text-emerald-600" />
+                    <h3 className="font-black text-sm text-slate-900">{t.workerSalariesTitle || 'صرف رواتب وأجور العمال'}</h3>
+                  </div>
+                  <form onSubmit={handleOwnerPayWorkerSalary} className="space-y-2.5">
+                    <input type="text" placeholder={ui.staff} value={salaryWorker} onChange={e=>setSalaryWorker(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50" required/>
+                    <input
+                      type="number"
+                      placeholder={t.salaryAmount}
+                      value={salaryAmount}
+                      onChange={e => setSalaryAmount(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50"
+                      required
+                    />
+                    <input
+                      type="text"
+                      placeholder={t.notesOptional}
+                      value={salaryNotes}
+                      onChange={e => setSalaryNotes(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50"
+                    />
+                    <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer">
+                      {t.paySalaryBtn}
+                    </button>
+                  </form>
+                </div>
+                </div>
                 <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-2.5">
-                  <h3 className="font-black text-sm text-slate-900">{t.recordedExpensesList}</h3>
-                  {(expenses[currentUser.shopId] || []).map(exp => (
+                  <h3 className="font-black text-sm text-slate-900">{ui.expenses} ({ownerExpensesList.length})</h3>
+                  {!ownerExpensesList.length && <p className="text-sm text-slate-500">{ui.emptyExpenses}</p>}
+                  {ownerExpensesList.map(exp => (
                     <div key={exp.id} className="p-3 rounded-2xl border border-slate-200 bg-slate-50 flex justify-between items-center">
                       <div>
                         <span className="font-bold text-xs text-slate-900 block">{exp.title}</span>
@@ -3202,10 +2776,10 @@ export default function App() {
             {activeTab === 'debts' && (
               <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3">
                 <h3 className="font-black text-sm text-slate-900">{t.pendingDebtsTitle}</h3>
-                {(debts[currentUser.shopId] || []).length === 0 ? (
-                  <p className="text-xs text-slate-400">{t.noDebtsForShop}</p>
+                {ownerDebtsList.length === 0 ? (
+                  <p className="text-xs text-slate-400">{ui.emptyDebts}</p>
                 ) : (
-                  (debts[selectedShopId] || []).map(d => (
+                  ownerDebtsList.map(d => (
                     <div key={d.id} className="p-3.5 rounded-2xl border border-amber-200 bg-amber-50/40 space-y-2">
                       <div className="flex justify-between items-center">
                         <span className="font-bold text-xs text-slate-900">{d.debtorName}</span>
@@ -3232,8 +2806,7 @@ export default function App() {
                 )}
               </div>
             )}
-          </main>
-        </div>
+        </ShopShell>
       )}
 
       {/* نافذة الفاتورة والطباعة المشتركة */}
