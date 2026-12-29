@@ -46,3 +46,49 @@
  .modern-owner{padding-bottom:88px}
 }
 @media(max-width:650px){.modern-period-picker{padding:12px;gap:10px}.modern-period-buttons{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.modern-period-buttons button{padding:10px 4px;font-size:11px}}
+
+/* Design reference G: electric-cyan waves, spacious navy layout, bright analytic panels. */
+.modern-owner{background:radial-gradient(ellipse at 55% -12%,#0b4882 0%,#061b3c 47%,#03112b 100%)}
+.modern-owner-main{padding-top:16px}
+.modern-hero{min-height:218px;padding:30px 36px;border-radius:24px;background:radial-gradient(ellipse at 70% 125%,#087cbe 0%,transparent 46%),linear-gradient(110deg,#072044,#083669 60%,#051c3d);border:1px solid #009fd7;box-shadow:inset 0 -1px 0 #1c93d5,0 14px 34px #00132966}
+.modern-hero:before{inset:auto -4% -55% 20%;height:145px;border:15px solid #00cfff44;box-shadow:0 0 22px #00bfff33}
+.modern-hero h1{font-size:clamp(25px,2.8vw,38px);color:#fff;font-weight:900}
+.modern-hero-photo{flex-basis:48%;min-height:218px;margin:-30px -36px -30px 18px;mask-image:linear-gradient(to right,#000 76%,transparent 100%);border-radius:23px 0 0 23px}
+.modern-hero-photo img{object-position:center 55%;filter:saturate(1.22) contrast(1.12)}
+.modern-hero-actions{margin-top:18px}
+.modern-hero-actions button{box-shadow:0 8px 20px #00b4d033}
+.modern-period-picker{background:linear-gradient(120deg,#062143,#082c59);border-color:#1377ad;box-shadow:inset 0 0 0 1px #ffffff0a}
+.modern-period-buttons button.is-selected{background:linear-gradient(130deg,#02c7e3,#12a4d2);color:white;box-shadow:0 4px 15px #00e0fa44}
+.modern-stat{border-radius:19px;min-height:134px;box-shadow:inset 0 1px 0 #ffffff66,0 7px 20px #00000024}
+.modern-stat-head{font-size:14px;color:#132846}
+.modern-stat strong{margin-top:14px;color:#092044}
+.modern-insights{gap:16px}
+.modern-panel{background:linear-gradient(130deg,#e6f4ff,#b9dcff);border:1px solid #8ac8f2;border-radius:22px;color:#102747}
+.modern-panel h2{color:#0d2e56}
+.modern-panel h2 svg,.modern-data-row svg{color:#0877bf}
+.modern-data-row{border-top:1px solid #17589b2b;color:#102747}
+.modern-data-row b{color:#08783c}
+.modern-data-row small{color:#4b6381}
+.modern-empty{color:#55718d}
+.modern-quick-actions{background:linear-gradient(140deg,#08244b,#0c3866);border-color:#1c6494}
+.modern-quick-actions h2{color:#f0faff}
+.modern-action-grid button{background:linear-gradient(130deg,#0b5186,#0b3267);border-color:#258bc1}
+@media(min-width:1024px){
+ .modern-desktop-sidebar{background:linear-gradient(180deg,#03142d 0%,#051a37 65%,#07305a 100%);border-inline-end:1px solid #12588a;padding:26px 13px}
+ .modern-sidebar-brand{justify-content:center;flex-direction:column;text-align:center;padding-bottom:28px;color:#64dcff}
+ .modern-sidebar-brand svg{width:65px;height:65px;stroke-width:1.35}
+ .modern-sidebar-brand strong{font-size:20px;letter-spacing:2px}
+ .modern-sidebar-brand small{font-size:12px;letter-spacing:2px}
+ .modern-sidebar-links button{min-height:48px;font-size:14px;padding:12px 16px}
+ .modern-sidebar-links button.active{background:linear-gradient(115deg,#0574b0,#00a4d0);box-shadow:0 5px 15px #00b6e62a}
+}
+@media(max-width:850px){.modern-hero-photo{min-height:185px;margin:-22px -22px -22px 10px}}
+@media(max-width:650px){
+ .modern-hero{padding:18px;min-height:auto}
+ .modern-hero-photo{width:calc(100% + 36px);height:160px;min-height:160px;margin:-18px -18px 14px;border-radius:20px 20px 0 0}
+ .modern-hero h1{font-size:24px}
+ .modern-stat{min-height:113px;padding:13px}
+ .modern-stat strong{font-size:21px}
+ .modern-panel{padding:15px}
+ .modern-data-row{font-size:12px}
+}
