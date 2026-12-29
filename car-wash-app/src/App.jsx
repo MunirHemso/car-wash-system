@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import {supabase, db, collection, doc, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, login, logout, loadIdentity, requestReset, resendVerification, provisionAccount} from './supabaseBackend';
 import { translations } from './translations';
+import './modern-dashboard.css';
 
 export default function App() {
   const [lang, setLang] = useState(() => {
@@ -1468,6 +1469,18 @@ export default function App() {
   const yearlyRevenue = sumOperations(yearlyOperations, () => true);
   const dailyExpenses = ownerExpensesList.filter(item => item.date === dashboardToday).reduce((sum,item)=>sum+Number(item.amount||0),0);
   const dailyCashNet = dailyOperations.reduce((sum,item)=>sum+Number(item.paid||0),0)-dailyExpenses;
+  const weeklyNow = new Date();
+  const localISODate = (date) => [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+  const weekStart = new Date(weeklyNow.getFullYear(),weeklyNow.getMonth(),weeklyNow.getDate()-((weeklyNow.getDay()+6)%7));
+  const weekEnd = new Date(weekStart.getFullYear(),weekStart.getMonth(),weekStart.getDate()+7);
+  const weekFrom = localISODate(weekStart), weekUntil = localISODate(weekEnd);
+  const inThisWeek = date => String(date||'').slice(0,10)>=weekFrom && String(date||'').slice(0,10)<weekUntil;
+  const weeklyOperations = ownerAllTransactions.filter(item=>inThisWeek(item.date));
+  const weeklyCashReceipts = weeklyOperations.filter(item=>item.method==='كاش').reduce((sum,item)=>sum+Number(item.paid||0),0)
+    + ownerRepaymentsList.filter(item=>item.method==='كاش' && inThisWeek(item.date)).reduce((sum,item)=>sum+Number(item.amount||0),0);
+  const weeklyCashExpenses = ownerExpensesList.filter(item=>inThisWeek(item.date)).reduce((sum,item)=>sum+Number(item.amount||0),0);
+  const weeklyCashNet = weeklyCashReceipts - weeklyCashExpenses;
+
   const serviceSummary = Object.values(ownerAllTransactions.reduce((acc,item)=>{const key=item.service||'أخرى';acc[key]=(acc[key]||0)+Number(item.price||0);return acc;},{})).sort((a,b)=>b-a).slice(0,4);
   const serviceNames = Object.keys(ownerAllTransactions.reduce((acc,item)=>{const key=item.service||'أخرى';acc[key]=(acc[key]||0)+Number(item.price||0);return acc;},{})).sort((a,b)=>{const totals=ownerAllTransactions.reduce((acc,item)=>{const key=item.service||'أخرى';acc[key]=(acc[key]||0)+Number(item.price||0);return acc;},{});return totals[b]-totals[a];}).slice(0,4);
   const recentDashboardItems = [...ownerAllTransactions.map(item=>({...item,kind:'غسيل',displayAmount:Number(item.price||0),sortDate:item.date})),...ownerExpensesList.map(item=>({...item,kind:'مصروف',displayAmount:-Number(item.amount||0),sortDate:item.date})),...ownerRepaymentsList.map(item=>({...item,kind:'تسديد دين',displayAmount:Number(item.amount||0),sortDate:item.date}))].sort((a,b)=>String(b.sortDate||'').localeCompare(String(a.sortDate||''))).slice(0,5);
@@ -2439,7 +2452,7 @@ export default function App() {
 
       {/* ================= 👔 واجهة صاحب المغسلة (تطبيق موبايل + شريط جانبي كامل) ================= */}
       {currentUser && currentUser.role === 'owner' && !['washes','expenses','debts'].includes(activeTab) && (
-        <div className="min-h-screen bg-slate-100 font-sans pb-12" dir={t.dir || 'rtl'}>
+        <div className="modern-owner min-h-screen font-sans pb-12" dir={t.dir || 'rtl'}>
           {renderMobileSidebarDrawer(
             ownerMenuItems,
             activeTab,
@@ -2456,43 +2469,64 @@ export default function App() {
             '🏪 محل واحد'
           )}
 
-          <main className="max-w-lg mx-auto px-3.5 pt-4 space-y-4">
+          <main className="modern-owner-main mx-auto px-3.5 pt-4 space-y-4">
             {/* ================= 1. تبويب نظرة عامة والمالية ================= */}
             {activeTab === 'dashboard' && (
               <div className="space-y-4 animate-in fade-in duration-200">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="col-span-2 bg-gradient-to-r from-emerald-600 to-teal-600 text-white p-4 rounded-3xl shadow-lg shadow-emerald-600/20 flex items-center justify-between">
-                    <div>
-                      <span className="text-xs font-bold text-emerald-100 block">{t.totalNetProfit || 'صافي الأرباح'}</span>
-                      <p className="text-2xl font-black mt-0.5">{ownerNetProfit} <span className="text-xs font-normal">{t.currency}</span></p>
+                <section className="modern-hero">
+                  <div className="modern-hero-copy">
+                    <span className="modern-eyebrow">BURUJ DEV • CAR WASH</span>
+                    <h1>مرحباً بك في مغسلتك 👋</h1>
+                    <p>كل عملياتك وحساباتك بمكان واحد، من اللابتوب أو الجوال.</p>
+                    <div className="modern-hero-actions">
+                      <button type="button" onClick={()=>setActiveTab('washes')}><Car size={18}/> تسجيل سيارة</button>
+                      <button type="button" onClick={()=>setActiveTab('reports')}><BarChart3 size={18}/> التقارير</button>
                     </div>
-                    <div className="p-3 rounded-2xl bg-white/15"><TrendingUp size={24} /></div>
                   </div>
-                  <div className="bg-white p-3.5 rounded-3xl border border-slate-200/80 shadow-xs">
-                    <span className="text-[11px] font-bold text-slate-500 block">{t.cashBox || 'صندوق الكاش'}</span>
-                    <p className="text-lg font-black text-slate-900 mt-1">{ownerCashCollected} <span className="text-[11px] font-normal text-slate-500">{t.currency}</span></p>
+                  <div className="modern-hero-icon"><Car size={88} strokeWidth={1.25}/></div>
+                </section>
+                <section className="modern-stats-grid" aria-label="ملخص المغسلة">
+                  {[
+                    {label:'عمليات اليوم',value:dailyOperations.length,suffix:'عملية',icon:Car,color:'cyan'},
+                    {label:'عمليات الأسبوع',value:weeklyOperations.length,suffix:'عملية',icon:Calendar,color:'violet'},
+                    {label:'عمليات الشهر',value:monthlyOperations.length,suffix:'عملية',icon:Calendar,color:'blue'},
+                    {label:'عمليات السنة',value:yearlyOperations.length,suffix:'عملية',icon:BarChart3,color:'cyan'},
+                    {label:'صافي النقد اليومي',value:dailyCashNet,suffix:t.currency,icon:Wallet,color:'green'},
+                    {label:'صافي النقد الأسبوعي',value:weeklyCashNet,suffix:t.currency,icon:Wallet,color:'green'},
+                    {label:t.cashBox||'صندوق الكاش',value:ownerCashCollected,suffix:t.currency,icon:Wallet,color:'blue'},
+                    {label:t.bankAccount||'البنك',value:ownerBankCollected,suffix:t.currency,icon:Banknote,color:'violet'},
+                    {label:'الديون الحالية',value:ownerTotalPendingDebts,suffix:t.currency,icon:CheckSquare,color:'amber'},
+                    {label:'المصاريف',value:ownerTotalExpenses,suffix:t.currency,icon:Wallet,color:'rose'},
+                    {label:'صافي الأرباح',value:ownerNetProfit,suffix:t.currency,icon:TrendingUp,color:'green'},
+                    {label:'إيرادات الشهر',value:monthlyRevenue,suffix:t.currency,icon:BarChart3,color:'blue'}
+                  ].map((stat,i)=><article key={i} className={`modern-stat modern-stat-${stat.color}`}>
+                    <div className="modern-stat-head"><span>{stat.label}</span><stat.icon size={23}/></div>
+                    <strong>{Number(stat.value||0).toLocaleString(lang==='ar'?'ar':'en-US')} <small>{stat.suffix}</small></strong>
+                  </article>)}
+                </section>
+                <section className="modern-insights">
+                  <article className="modern-panel"><h2><Clock size={20}/> آخر العمليات</h2>
+                    {recentDashboardItems.length===0?<p className="modern-empty">لا توجد عمليات بعد</p>:recentDashboardItems.map((item,index)=>
+                      <div className="modern-data-row" key={`${item.kind}-${item.id||index}`}><span><Car size={17}/>{item.kind}{item.plate?` • ${item.plate}`:''}</span><b>{item.displayAmount>0?'+':''}{item.displayAmount} {t.currency}</b></div>)}
+                  </article>
+                  <article className="modern-panel"><h2><Award size={20}/> أفضل الخدمات</h2>
+                    {serviceNames.length===0?<p className="modern-empty">لا توجد خدمات بعد</p>:serviceNames.map((name,index)=>
+                      <div className="modern-data-row" key={name}><span><Award size={17}/>{translateServiceType(name)}</span><b>{serviceSummary[index]} {t.currency}</b></div>)}
+                  </article>
+                </section>
+                <section className="modern-quick-actions">
+                  <h2>الوصول السريع</h2>
+                  <div className="modern-action-grid">
+                    {[
+                      {id:'washes',label:'تسجيل واستقبال السيارات',icon:Car},
+                      {id:'expenses',label:'المصاريف اليومية',icon:Wallet},
+                      {id:'debts',label:'الديون والتحصيل',icon:CheckSquare},
+                      {id:'reports',label:'التقارير',icon:BarChart3},
+                      {id:'accounting',label:'كشف الحسابات',icon:FileSpreadsheet},
+                      {id:'profile',label:'بيانات الحساب',icon:Settings}
+                    ].map(item=><button type="button" key={item.id} onClick={()=>setActiveTab(item.id)}><item.icon size={24}/><span>{item.label}</span></button>)}
                   </div>
-                  <div className="bg-white p-3.5 rounded-3xl border border-slate-200/80 shadow-xs">
-                    <span className="text-[11px] font-bold text-slate-500 block">{t.bankAccount || 'البنك'}</span>
-                    <p className="text-lg font-black text-blue-600 mt-1">{ownerBankCollected} <span className="text-[11px] font-normal text-slate-500">{t.currency}</span></p>
-                  </div>
-                  <div className="bg-white p-3.5 rounded-3xl border border-slate-200/80 shadow-xs">
-                    <span className="text-[11px] font-bold text-slate-500 block">{t.totalPendingDebts || 'الديون المعلقة'}</span>
-                    <p className="text-lg font-black text-amber-600 mt-1">{ownerTotalPendingDebts} <span className="text-[11px] font-normal text-slate-500">{t.currency}</span></p>
-                  </div>
-                  <div className="bg-white p-3.5 rounded-3xl border border-slate-200/80 shadow-xs">
-                    <span className="text-[11px] font-bold text-slate-500 block">{t.totalExpensesStat || 'إجمالي المصروفات'}</span>
-                    <p className="text-lg font-black text-red-600 mt-1">{ownerTotalExpenses} <span className="text-[11px] font-normal text-slate-500">{t.currency}</span></p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  {[['اليوم',dailyRevenue,'bg-teal-50 text-teal-700'],['هذا الشهر',monthlyRevenue,'bg-blue-50 text-blue-700'],['هذه السنة',yearlyRevenue,'bg-indigo-50 text-indigo-700'],['صافي النقد اليومي',dailyCashNet,'bg-emerald-50 text-emerald-700'],['الديون الحالية',ownerTotalPendingDebts,'bg-amber-50 text-amber-700'],['المصاريف',ownerTotalExpenses,'bg-rose-50 text-rose-700']].map(([label,value,style])=><div key={label} className={`p-3 rounded-2xl border border-slate-200 ${style}`}><p className="text-[11px] font-bold opacity-80">{label}</p><p className="text-lg font-black mt-1">{value} <span className="text-[10px] font-normal">{t.currency}</span></p></div>)}
-                </div>
-                <div className="grid grid-cols-1 gap-3">
-                  <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs"><div className="flex items-center justify-between mb-3"><h3 className="font-black text-sm text-slate-900">آخر العمليات</h3><Clock size={17} className="text-teal-600" /></div><div className="space-y-2">{recentDashboardItems.length===0?<p className="text-xs text-slate-400 text-center py-4">لا توجد عمليات بعد</p>:recentDashboardItems.map((item,index)=><div key={`${item.kind}-${item.id||index}`} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50"><span className="text-xs font-bold text-slate-800">{item.kind}{item.plate?` • ${item.plate}`:''}</span><strong className={`text-xs ${item.displayAmount<0?'text-rose-600':'text-emerald-700'}`}>{item.displayAmount>0?'+':''}{item.displayAmount} {t.currency}</strong></div>)}</div></div>
-                  <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs"><div className="flex items-center justify-between mb-3"><h3 className="font-black text-sm text-slate-900">أفضل الخدمات</h3><Award size={17} className="text-teal-600" /></div><div className="space-y-2">{serviceNames.length===0?<p className="text-xs text-slate-400 text-center py-4">لا توجد خدمات بعد</p>:serviceNames.map((name,index)=><div key={name} className="flex items-center gap-2"><span className="w-6 h-6 rounded-lg bg-teal-50 text-teal-700 text-xs font-black flex items-center justify-center">{index+1}</span><span className="flex-1 text-xs font-bold text-slate-700">{translateServiceType(name)}</span><strong className="text-xs text-slate-900">{serviceSummary[index]} {t.currency}</strong></div>)}</div></div>
-                </div>
+                </section>
                 {/* تعميم إلى عمال الفرع */}
                 <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3">
                   <div className="flex items-center gap-2">
