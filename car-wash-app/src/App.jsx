@@ -1456,6 +1456,21 @@ export default function App() {
   const ownerTotalPendingDebts = ownerDebtsList.reduce((s, i) => s + Number(i.amount || 0), 0);
   const ownerTotalExpenses = ownerExpensesList.reduce((s, i) => s + Number(i.amount || 0), 0);
   const ownerNetProfit = (ownerCashCollected + ownerBankCollected) - ownerTotalExpenses;
+  const dashboardToday = new Date().toISOString().slice(0, 10);
+  const dashboardMonth = dashboardToday.slice(0, 7);
+  const dashboardYear = dashboardToday.slice(0, 4);
+  const sumOperations = (list, predicate) => list.filter(predicate).reduce((sum, item) => sum + Number(item.price || item.amount || 0), 0);
+  const dailyOperations = ownerAllTransactions.filter(item => item.date === dashboardToday);
+  const monthlyOperations = ownerAllTransactions.filter(item => String(item.date || '').startsWith(dashboardMonth));
+  const yearlyOperations = ownerAllTransactions.filter(item => String(item.date || '').startsWith(dashboardYear));
+  const dailyRevenue = sumOperations(dailyOperations, () => true);
+  const monthlyRevenue = sumOperations(monthlyOperations, () => true);
+  const yearlyRevenue = sumOperations(yearlyOperations, () => true);
+  const dailyExpenses = ownerExpensesList.filter(item => item.date === dashboardToday).reduce((sum,item)=>sum+Number(item.amount||0),0);
+  const dailyCashNet = dailyOperations.reduce((sum,item)=>sum+Number(item.paid||0),0)-dailyExpenses;
+  const serviceSummary = Object.values(ownerAllTransactions.reduce((acc,item)=>{const key=item.service||'أخرى';acc[key]=(acc[key]||0)+Number(item.price||0);return acc;},{})).sort((a,b)=>b-a).slice(0,4);
+  const serviceNames = Object.keys(ownerAllTransactions.reduce((acc,item)=>{const key=item.service||'أخرى';acc[key]=(acc[key]||0)+Number(item.price||0);return acc;},{})).sort((a,b)=>{const totals=ownerAllTransactions.reduce((acc,item)=>{const key=item.service||'أخرى';acc[key]=(acc[key]||0)+Number(item.price||0);return acc;},{});return totals[b]-totals[a];}).slice(0,4);
+  const recentDashboardItems = [...ownerAllTransactions.map(item=>({...item,kind:'غسيل',displayAmount:Number(item.price||0),sortDate:item.date})),...ownerExpensesList.map(item=>({...item,kind:'مصروف',displayAmount:-Number(item.amount||0),sortDate:item.date})),...ownerRepaymentsList.map(item=>({...item,kind:'تسديد دين',displayAmount:Number(item.amount||0),sortDate:item.date}))].sort((a,b)=>String(b.sortDate||'').localeCompare(String(a.sortDate||''))).slice(0,5);
 
   // بيانات التقرير الشامل لصاحب العمل
   const currentReportStats = currentUser?.role === 'owner' ? getOwnerReportData() : null;
@@ -1657,6 +1672,7 @@ export default function App() {
                   </div>
                 </div>
 
+                {/* تعميم إلى عمال الفرع */}
                 {realOwnedShops.length > 0 && (
                   <div className="space-y-1">
                     <label className="text-[11px] font-bold text-slate-400 block px-1">
@@ -2470,6 +2486,13 @@ export default function App() {
                   </div>
                 </div>
 
+                <div className="grid grid-cols-2 gap-3">
+                  {[['اليوم',dailyRevenue,'bg-teal-50 text-teal-700'],['هذا الشهر',monthlyRevenue,'bg-blue-50 text-blue-700'],['هذه السنة',yearlyRevenue,'bg-indigo-50 text-indigo-700'],['صافي النقد اليومي',dailyCashNet,'bg-emerald-50 text-emerald-700'],['الديون الحالية',ownerTotalPendingDebts,'bg-amber-50 text-amber-700'],['المصاريف',ownerTotalExpenses,'bg-rose-50 text-rose-700']].map(([label,value,style])=><div key={label} className={`p-3 rounded-2xl border border-slate-200 ${style}`}><p className="text-[11px] font-bold opacity-80">{label}</p><p className="text-lg font-black mt-1">{value} <span className="text-[10px] font-normal">{t.currency}</span></p></div>)}
+                </div>
+                <div className="grid grid-cols-1 gap-3">
+                  <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs"><div className="flex items-center justify-between mb-3"><h3 className="font-black text-sm text-slate-900">آخر العمليات</h3><Clock size={17} className="text-teal-600" /></div><div className="space-y-2">{recentDashboardItems.length===0?<p className="text-xs text-slate-400 text-center py-4">لا توجد عمليات بعد</p>:recentDashboardItems.map((item,index)=><div key={`${item.kind}-${item.id||index}`} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50"><span className="text-xs font-bold text-slate-800">{item.kind}{item.plate?` • ${item.plate}`:''}</span><strong className={`text-xs ${item.displayAmount<0?'text-rose-600':'text-emerald-700'}`}>{item.displayAmount>0?'+':''}{item.displayAmount} {t.currency}</strong></div>)}</div></div>
+                  <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs"><div className="flex items-center justify-between mb-3"><h3 className="font-black text-sm text-slate-900">أفضل الخدمات</h3><Award size={17} className="text-teal-600" /></div><div className="space-y-2">{serviceNames.length===0?<p className="text-xs text-slate-400 text-center py-4">لا توجد خدمات بعد</p>:serviceNames.map((name,index)=><div key={name} className="flex items-center gap-2"><span className="w-6 h-6 rounded-lg bg-teal-50 text-teal-700 text-xs font-black flex items-center justify-center">{index+1}</span><span className="flex-1 text-xs font-bold text-slate-700">{translateServiceType(name)}</span><strong className="text-xs text-slate-900">{serviceSummary[index]} {t.currency}</strong></div>)}</div></div>
+                </div>
                 {/* تعميم إلى عمال الفرع */}
                 <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3">
                   <div className="flex items-center gap-2">
