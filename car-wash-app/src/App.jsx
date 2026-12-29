@@ -18,6 +18,7 @@ import {
 } from 'firebase/auth';
 import { collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc, setDoc } from 'firebase/firestore';
 import { translations } from './translations';
+import './modern-dashboard.css';
 
 export default function App() {
   const [lang, setLang] = useState(() => {
@@ -2120,7 +2121,7 @@ export default function App() {
             `👥 ${activeClientsList.length}`
           )}
 
-          <main className="max-w-lg mx-auto px-3.5 pt-4 space-y-4">
+          <main className="modern-owner-main mx-auto px-3.5 pt-4 space-y-4">
             {/* إحصائيات عامة للمبرمج */}
             <div className="grid grid-cols-2 gap-3">
               <div className="bg-white p-4 rounded-3xl border border-slate-200/80 shadow-xs flex items-center justify-between">
@@ -2581,7 +2582,7 @@ export default function App() {
 
       {/* ================= 👔 واجهة صاحب المغسلة (تطبيق موبايل + شريط جانبي كامل) ================= */}
       {currentUser && currentUser.role === 'owner' && (
-        <div className="min-h-screen bg-slate-100 font-sans pb-12" dir={t.dir || 'rtl'}>
+        <div className="modern-owner min-h-screen font-sans pb-12" dir={t.dir || 'rtl'}>
           {renderMobileSidebarDrawer(
             ownerMenuItems,
             activeTab,
@@ -2624,32 +2625,60 @@ export default function App() {
             {/* ================= 1. تبويب نظرة عامة والمالية ================= */}
             {activeTab === 'dashboard' && (
               <div className="space-y-4 animate-in fade-in duration-200">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="col-span-2 bg-gradient-to-r from-emerald-600 to-teal-600 text-white p-4 rounded-3xl shadow-lg shadow-emerald-600/20 flex items-center justify-between">
-                    <div>
-                      <span className="text-xs font-bold text-emerald-100 block">{t.totalNetProfit || 'صافي الأرباح'}</span>
-                      <p className="text-2xl font-black mt-0.5">{ownerNetProfit} <span className="text-xs font-normal">{t.currency}</span></p>
+                <section className="modern-hero">
+                  <div className="modern-hero-copy">
+                    <span className="modern-eyebrow">BURUJ DEV • CAR WASH</span>
+                    <h1>مرحباً بك، {currentUser.ownerName || 'في مغسلتك'} 👋</h1>
+                    <p>إدارة مغسلتك بشكل أسرع، من أي شاشة وفي أي وقت.</p>
+                    <div className="modern-hero-actions">
+                      <button onClick={() => { setActiveTab('washes'); setWorkerActiveTab('washes'); }}><Car size={18}/> تسجيل سيارة</button>
+                      <button onClick={() => setActiveTab('reports')}><BarChart3 size={18}/> عرض التقارير</button>
                     </div>
-                    <div className="p-3 rounded-2xl bg-white/15"><TrendingUp size={24} /></div>
                   </div>
-                  <div className="bg-white p-3.5 rounded-3xl border border-slate-200/80 shadow-xs">
-                    <span className="text-[11px] font-bold text-slate-500 block">{t.cashBox || 'صندوق الكاش'}</span>
-                    <p className="text-lg font-black text-slate-900 mt-1">{ownerCashCollected} <span className="text-[11px] font-normal text-slate-500">{t.currency}</span></p>
+                  <div className="modern-hero-icon"><Car size={88} strokeWidth={1.25}/></div>
+                </section>
+                <section className="modern-stats-grid" aria-label="ملخص أداء المغسلة">
+                  {[
+                    { label: 'عمليات اليوم', value: ownerAllTransactions.filter(x => x.date === new Date().toISOString().slice(0,10)).length, suffix: 'عملية', icon: Car, color: 'cyan' },
+                    { label: 'عمليات الشهر', value: ownerAllTransactions.filter(x => (x.date || '').slice(0,7) === new Date().toISOString().slice(0,7)).length, suffix: 'عملية', icon: Calendar, color: 'violet' },
+                    { label: 'عمليات السنة', value: ownerAllTransactions.filter(x => (x.date || '').slice(0,4) === String(new Date().getFullYear())).length, suffix: 'عملية', icon: BarChart3, color: 'blue' },
+                    { label: t.cashBox || 'صندوق الكاش', value: ownerCashCollected, suffix: t.currency, icon: Wallet, color: 'green' },
+                    { label: t.bankAccount || 'البنك', value: ownerBankCollected, suffix: t.currency, icon: Banknote, color: 'blue' },
+                    { label: t.totalPendingDebts || 'الديون الحالية', value: ownerTotalPendingDebts, suffix: t.currency, icon: CheckSquare, color: 'amber' },
+                    { label: t.totalExpensesStat || 'المصاريف', value: ownerTotalExpenses, suffix: t.currency, icon: Wallet, color: 'rose' },
+                    { label: t.totalNetProfit || 'صافي الأرباح', value: ownerNetProfit, suffix: t.currency, icon: TrendingUp, color: 'green' }
+                  ].map((stat,i) => <article key={i} className={`modern-stat modern-stat-${stat.color}`}>
+                    <div className="modern-stat-head"><span>{stat.label}</span><stat.icon size={23}/></div>
+                    <strong>{Number(stat.value || 0).toLocaleString(lang === 'ar' ? 'ar' : 'en-US')} <small>{stat.suffix}</small></strong>
+                  </article>)}
+                </section>
+                <section className="modern-insights">
+                  <article className="modern-panel">
+                    <h2><RefreshCw size={20}/> آخر العمليات</h2>
+                    {ownerAllTransactions.length === 0 ? <p className="modern-empty">لا توجد عمليات بعد</p> :
+                      [...ownerAllTransactions].sort((a,b) => String(b.date || '').localeCompare(String(a.date || ''))).slice(0,5).map((tx,i) =>
+                        <div className="modern-data-row" key={tx.id || i}><span><Car size={17}/> {translateServiceType(tx.service) || 'غسيل سيارة'} <small>{tx.plate || tx.date}</small></span><b>{Number(tx.price || 0).toLocaleString()} {t.currency}</b></div>)}
+                  </article>
+                  <article className="modern-panel">
+                    <h2><Award size={20}/> أفضل الخدمات</h2>
+                    {ownerAllTransactions.length === 0 ? <p className="modern-empty">لا توجد خدمات بعد</p> :
+                      Object.entries(ownerAllTransactions.reduce((acc,tx) => { const k=tx.service || 'خدمة أخرى';acc[k]=(acc[k]||0)+1;return acc; },{})).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([name,count]) =>
+                        <div className="modern-data-row" key={name}><span><Award size={17}/> {translateServiceType(name)}</span><b>{count} عملية</b></div>)}
+                  </article>
+                </section>
+                <section className="modern-quick-actions">
+                  <h2>الوصول السريع</h2>
+                  <div className="modern-action-grid">
+                    {[
+                      {id:'washes', label:'تسجيل واستقبال السيارات',icon:Car},
+                      {id:'expenses', label:'إضافة مصروف',icon:Wallet},
+                      {id:'debts', label:'الديون والتحصيل',icon:CheckSquare},
+                      {id:'reports', label:'التقارير',icon:BarChart3},
+                      {id:'accounting', label:'كشف الحسابات',icon:FileSpreadsheet},
+                      {id:'profile', label:'بيانات الحساب',icon:Settings}
+                    ].map(item=><button key={item.id} onClick={()=>{ if(['washes','expenses','debts'].includes(item.id)){setActiveTab('washes');setWorkerActiveTab(item.id);}else setActiveTab(item.id);}}><item.icon size={24}/><span>{item.label}</span></button>)}
                   </div>
-                  <div className="bg-white p-3.5 rounded-3xl border border-slate-200/80 shadow-xs">
-                    <span className="text-[11px] font-bold text-slate-500 block">{t.bankAccount || 'البنك'}</span>
-                    <p className="text-lg font-black text-blue-600 mt-1">{ownerBankCollected} <span className="text-[11px] font-normal text-slate-500">{t.currency}</span></p>
-                  </div>
-                  <div className="bg-white p-3.5 rounded-3xl border border-slate-200/80 shadow-xs">
-                    <span className="text-[11px] font-bold text-slate-500 block">{t.totalPendingDebts || 'الديون المعلقة'}</span>
-                    <p className="text-lg font-black text-amber-600 mt-1">{ownerTotalPendingDebts} <span className="text-[11px] font-normal text-slate-500">{t.currency}</span></p>
-                  </div>
-                  <div className="bg-white p-3.5 rounded-3xl border border-slate-200/80 shadow-xs">
-                    <span className="text-[11px] font-bold text-slate-500 block">{t.totalExpensesStat || 'إجمالي المصروفات'}</span>
-                    <p className="text-lg font-black text-red-600 mt-1">{ownerTotalExpenses} <span className="text-[11px] font-normal text-slate-500">{t.currency}</span></p>
-                  </div>
-                </div>
-
+                </section>
                 {/* تعميم إلى عمال الفرع */}
                 <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3">
                   <div className="flex items-center gap-2">
