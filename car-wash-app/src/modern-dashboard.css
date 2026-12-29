@@ -92,3 +92,28 @@
  .modern-panel{padding:15px}
  .modern-data-row{font-size:12px}
 }
+
+/* Approved dashboard visual: electric-blue waves, glossy navy cards, bright cyan nav. */
+.modern-owner{background:radial-gradient(ellipse at 50% 0%,#0a3a69 0%,#041631 42%,#020d22 100%)}
+.modern-owner-main{padding-top:12px}
+.modern-hero{min-height:215px;border:1px solid #08bfe9;border-radius:25px;background:radial-gradient(ellipse at 60% 110%,#078cbd77 0%,transparent 50%),linear-gradient(125deg,#04142d,#05234b 55%,#04142d);box-shadow:0 0 0 1px #00b6ed22,0 14px 34px #0005}
+.modern-hero:before{inset:auto -5% -58% 8%;height:180px;border:9px solid #00c8f455;box-shadow:0 0 35px #04c4ff66;transform:rotate(-8deg)}
+.modern-hero:after{content:"";pointer-events:none;position:absolute;inset:0;background:radial-gradient(ellipse at 76% -32%,transparent 48%,#00d9fa3a 49%,transparent 51%);opacity:.75}
+.modern-hero-copy{z-index:2}
+.modern-hero-photo{z-index:1}
+.modern-hero h1{color:#fff;text-shadow:0 2px 12px #00172b}
+.modern-period-picker{background:linear-gradient(125deg,#031a38,#062d56);border-color:#0b8fc7}
+.modern-period-buttons{background:transparent;gap:9px}
+.modern-period-buttons button{background:#062449;border:1px solid #1b73a8;border-radius:13px;min-width:90px}
+.modern-period-buttons button.is-selected{background:linear-gradient(135deg,#00d7eb,#028dc9);color:#fff;border-color:#29e6f2}
+.modern-stat{border-radius:20px;min-height:120px;box-shadow:inset 0 1px 0 #fff8,0 8px 20px #0003}
+.modern-stat-head{font-size:15px}
+.modern-stat strong{font-size:clamp(24px,2.3vw,35px);margin-top:13px}
+.modern-insights{gap:14px}
+.modern-panel{background:linear-gradient(135deg,#e8f5ff,#b6d9f8);border:1px solid #88bdec;border-radius:24px;color:#061b38}
+.modern-panel h2{color:#061b38;font-size:20px}
+.modern-data-row{color:#061b38;border-color:#21588c33}
+.modern-data-row b{color:#075d37}
+.modern-empty{color:#466480}
+@media(min-width:1024px){.modern-desktop-sidebar{background:radial-gradient(ellipse at 50% 100%,#063f68 0%,#03122d 44%,#020e25 100%);border-color:#176494}.modern-sidebar-links button.active{background:linear-gradient(100deg,#007ec0,#00c2dc)}.modern-sidebar-brand{color:#5de4ff}}
+@media(max-width:650px){.modern-period-buttons button{min-width:0}.modern-hero:after{opacity:.35}}
