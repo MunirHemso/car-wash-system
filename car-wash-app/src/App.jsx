@@ -262,7 +262,6 @@ export default function App() {
   const [selectedClientEmail, setSelectedClientEmail] = useState(null);
 
   // تبويب العامل داخل شاشته
-  const [workerActiveTab, setWorkerActiveTab] = useState('washes'); // 'washes' | 'expenses' | 'debts'
 
   const [newShopName, setNewShopName] = useState('');
   const [newWorkerEmail, setNewWorkerEmail] = useState('');
@@ -1813,7 +1812,10 @@ export default function App() {
     { id: 'addShop', label: t.manageBranchesTab || 'إدارة الفروع', icon: Building, badge: realOwnedShops.length },
     { id: 'accounting', label: t.accountingTab || 'كشف الحسابات', icon: Wallet },
     { id: 'reports', label: t.reportsTab || 'التقارير المالية والتشغيلية', icon: BarChart3 },
-    { id: 'profile', label: t.profileTab || 'بيانات الحساب', icon: Settings }
+    { id: 'profile', label: t.profileTab || 'بيانات الحساب', icon: Settings },
+    { id: 'washes', label: t.workerWashesTab || 'تسجيل واستقبال السيارات', icon: Car },
+    { id: 'expenses', label: t.workerExpensesTab || 'المصروفات اليومية', icon: Wallet },
+    { id: 'debts', label: t.workerDebtsTab || 'الديون والتحصيل', icon: CheckSquare, badge: (debts[selectedShopId] || []).length }
   ];
 
   const workerMenuItems = [
@@ -2421,7 +2423,7 @@ export default function App() {
       )}
 
       {/* ================= 👔 واجهة صاحب المغسلة (تطبيق موبايل + شريط جانبي كامل) ================= */}
-      {currentUser && currentUser.role === 'owner' && (
+      {currentUser && currentUser.role === 'owner' && !['washes','expenses','debts'].includes(activeTab) && (
         <div className="min-h-screen bg-slate-100 font-sans pb-12" dir={t.dir || 'rtl'}>
           {renderMobileSidebarDrawer(
             ownerMenuItems,
@@ -2943,28 +2945,28 @@ export default function App() {
       )}
 
       {/* ================= 🧽 واجهة عامل الفرع (موبايل + شريط جانبي مع بحث النمرة والخدمات المصححة وخيار "أخرى") ================= */}
-      {false && currentUser && currentUser.role === 'worker' && (
+      {currentUser && currentUser.role === 'owner' && ['washes','expenses','debts'].includes(activeTab) && (
         <div className="min-h-screen bg-slate-100 font-sans pb-12" dir={t.dir || 'rtl'}>
           {renderMobileSidebarDrawer(
             workerMenuItems,
-            workerActiveTab,
-            (id) => setWorkerActiveTab(id),
-            `🏪 ${currentUser.shopName || currentShop?.name || 'الفرع'}`,
-            t.workerSubtitle || 'عامل الفرع المعتمد',
+            activeTab,
+            (id) => setActiveTab(id),
+            currentUser.ownerName || (t.ownerDashboard || 'إدارة المحل'),
+            t.ownerSubtitle || 'إدارة المحل',
             false
           )}
 
           {renderMobileTopBar(
-            `🏪 ${currentUser.shopName || currentShop?.name || 'الفرع'}`,
-            t.workerSubtitle || 'عامل الفرع المعتمد',
-            workerMenuItems.find(i => i.id === workerActiveTab)?.label || '',
-            `🚗 ${(transactions[currentUser.shopId] || []).length}`
+            currentUser.ownerName || (t.ownerDashboard || 'إدارة المحل'),
+            currentShop?.name || '',
+            ownerMenuItems.find(i => i.id === activeTab)?.label || '',
+            `🚗 ${(transactions[selectedShopId] || []).length}`
           )}
 
           <main className="max-w-lg mx-auto px-3.5 pt-4 space-y-4">
-            {(announcements[currentUser.shopId] || []).length > 0 && (
+            {(announcements[selectedShopId] || []).length > 0 && (
               <div className="bg-amber-50 border border-amber-200 p-3.5 rounded-2xl space-y-1.5">
-                {announcements[currentUser.shopId].map(ann => (
+                {announcements[selectedShopId].map(ann => (
                   <div key={ann.id} className="flex items-start gap-2 text-xs text-amber-900">
                     <Bell size={15} className="text-amber-600 shrink-0 mt-0.5" />
                     <div>
@@ -2976,7 +2978,7 @@ export default function App() {
               </div>
             )}
 
-            {workerActiveTab === 'washes' && (
+            {activeTab === 'washes' && (
               <div className="space-y-4">
                 <form onSubmit={handleAddTransaction} className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3.5">
                   <h3 className="font-black text-sm text-slate-900">
@@ -3132,7 +3134,7 @@ export default function App() {
               </div>
             )}
 
-            {workerActiveTab === 'expenses' && (
+            {activeTab === 'expenses' && (
               <div className="space-y-4">
                 <form onSubmit={handleAddExpense} className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3">
                   <h3 className="font-black text-sm text-slate-900">{t.recordExpenseFor}</h3>
@@ -3164,13 +3166,13 @@ export default function App() {
               </div>
             )}
 
-            {workerActiveTab === 'debts' && (
+            {activeTab === 'debts' && (
               <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3">
                 <h3 className="font-black text-sm text-slate-900">{t.pendingDebtsTitle}</h3>
                 {(debts[currentUser.shopId] || []).length === 0 ? (
                   <p className="text-xs text-slate-400">{t.noDebtsForShop}</p>
                 ) : (
-                  (debts[currentUser.shopId] || []).map(d => (
+                  (debts[selectedShopId] || []).map(d => (
                     <div key={d.id} className="p-3.5 rounded-2xl border border-amber-200 bg-amber-50/40 space-y-2">
                       <div className="flex justify-between items-center">
                         <span className="font-bold text-xs text-slate-900">{d.debtorName}</span>
@@ -3183,7 +3185,7 @@ export default function App() {
                             <option value="كاش">{t.cash}</option>
                             <option value="بنك">{t.bank}</option>
                           </select>
-                          <button onClick={() => handleSettleDebtAction(currentUser.shopId, d)} className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer">
+                          <button onClick={() => handleSettleDebtAction(selectedShopId, d)} className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer">
                             {t.confirmSettle}
                           </button>
                         </div>
