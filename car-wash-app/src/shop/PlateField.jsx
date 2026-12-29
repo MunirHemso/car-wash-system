@@ -43,6 +43,12 @@ export default function PlateField({lang,label,value,onChange,bike,busy,setBusy,
   const [logo,setLogo]=useState(false);
   const dialog=useRef(), video=useRef(), frame=useRef(), file=useRef(), request=useRef(), stream=useRef();
   const [hint,setHint]=useState(null);
+  const [choices,setChoices]=useState([]);
+  function chooseBrand(name){
+    setBrand(name);
+    setChoices([]);
+    setHint(null);
+  }
   const [useNative,setUseNative]=useState(false);
   const [ready,setReady]=useState(false);
   useEffect(()=>{
@@ -54,6 +60,7 @@ export default function PlateField({lang,label,value,onChange,bike,busy,setBusy,
     if(video.current) video.current.srcObject=null;
   }
   function cancel(){
+    setChoices([]);
     request.current?.abort();
     request.current=null;
     stopCamera();
@@ -114,10 +121,17 @@ export default function PlateField({lang,label,value,onChange,bike,busy,setBusy,
         if(preview==='data:,')throw Error('Empty capture');
         setPhoto({image,preview});
         captured=true;
+        let suggestions=[];
         const result=logo
-          ? await (await import('./brandReader')).readBrand(image,brands,job.signal)
+          ? await (await import('./brandReader')).readBrand(image,brands,job.signal,items=>{suggestions=items;})
           : await (await import('./plateReader')).readPlate(image,bike,job.signal,false,source===photo?.image);
         if(job.signal.aborted)return;
+        if(logo && result && brand && result!==brand){
+          setChoices([result,brand]);
+          setHint(6);
+          return;
+        }
+        if(logo)setChoices(suggestions);
         if(result) (logo?setBrand:onChange)(result);
         setHint(result?5:6);
     } catch {
@@ -152,7 +166,7 @@ export default function PlateField({lang,label,value,onChange,bike,busy,setBusy,
         {busy && logo===forLogo?l[8]:forLogo?b[0]:l[0]}
       </button>
       <button type="button" aria-label={l[1]+' · '+(forLogo?brandLabel:label)} disabled={busy}
-        onClick={()=>{setPhoto(null);setLogo(forLogo);setHint(null);file.current.removeAttribute('capture');file.current.click();}}><ImagePlus/></button>
+        onClick={()=>{setChoices([]);setPhoto(null);setLogo(forLogo);setHint(null);file.current.removeAttribute('capture');file.current.click();}}><ImagePlus/></button>
     </div>;
   return <div className="plate-entry">
     <input hidden ref={file} type="file" accept="image/*" onChange={e=>{
@@ -163,7 +177,7 @@ export default function PlateField({lang,label,value,onChange,bike,busy,setBusy,
       readOnly={busy} dir="auto" required autoCapitalize="characters" autoComplete="off"
       onChange={e=>{setHint(null);onChange(e.target.value);}}/></div>
     {!bike && <div className="plate-row">{controls(true)}
-      <select aria-label={brandLabel} value={brand} disabled={busy} onChange={e=>{setHint(null);setBrand(e.target.value);}}>
+      <select aria-label={brandLabel} value={brand} disabled={busy} onChange={e=>chooseBrand(e.target.value)}>
         <option value="">{lang==='ar'?'ماركة السيارة':brandLabel}</option>
         {brands.map(x=><option key={x}>{x}</option>)}
       </select>
@@ -173,9 +187,13 @@ export default function PlateField({lang,label,value,onChange,bike,busy,setBusy,
       <button type="button" aria-label={f[7]} onClick={()=>{cancel();setPhoto(null);}}><X/></button>
     </div>}
     <div role="status" className={hint===5?'plate-ok':''}>
-      {busy?(logo?b[2]:l[4]):hint>=8?f[hint-6]:hint===6&&!logo?f[1]:hint && (logo?b[hint-2]:l[hint])}
+      {choices.length ? ({ar:'ما غيّرنا الماركة. اختَر الماركة الصحيحة أو حدّدها من القائمة.',en:'Make unchanged. Confirm the make or select it from the list.',tr:'Marka değişmedi. Doğru markayı onaylayın veya listeden seçin.'})[lang]
+        :busy?(logo?b[2]:l[4]):hint>=8?f[hint-6]:hint===6&&!logo?f[1]:hint && (logo?b[hint-2]:l[hint])}
     </div>
-    {!busy && hint>=6 && <div className="plate-retry">
+    {!!choices.length && <div className="plate-retry brand-choices">
+      {choices.map(name=><button type="button" key={name} onClick={()=>chooseBrand(name)}>{name}</button>)}
+    </div>}
+    {!busy && !choices.length && hint>=6 && <div className="plate-retry">
       <button type="button" onClick={nativeCamera}><Camera/>{f[5]}</button>
       {photo && <button type="button" onClick={()=>scan(photo.image)}>{f[6]}</button>}
     </div>}
