@@ -2816,6 +2816,29 @@ export default function App() {
               </div>
             )}
 
+            {['washes','expenses','debts'].includes(activeTab) && (
+              <section className="modern-panel space-y-4">
+                <button type="button" onClick={() => setActiveTab('dashboard')} className="text-cyan-300 text-sm font-bold">← العودة للرئيسية</button>
+                {(!currentShop || selectedShopId === 'all') && <p className="text-amber-200">اختر المغسلة من القائمة العلوية أولاً.</p>}
+                {activeTab === 'washes' && <form onSubmit={handleAddTransaction} className="grid gap-3">
+                  <h2><Car size={20}/> تسجيل واستقبال سيارة</h2>
+                  <select value={vehicleCategory} onChange={e=>setVehicleCategory(e.target.value)} className="p-3 rounded-xl text-slate-900"><option value="سيارة">سيارة</option><option value="موتور">دراجة نارية</option></select>
+                  <input value={carModel} onChange={e=>setCarModel(e.target.value)} placeholder="ماركة السيارة" className="p-3 rounded-xl text-slate-900"/>
+                  <input required value={plateNumber} onChange={e=>setPlateNumber(e.target.value)} placeholder="رقم اللوحة" className="p-3 rounded-xl text-slate-900"/>
+                  <select required value={serviceType} onChange={e=>setServiceType(e.target.value)} className="p-3 rounded-xl text-slate-900"><option value="">اختر الخدمة</option>{(t.servicesList || ['غسيل خارجي فقط','غسيل خارجي وداخلي','غسيل وتلميع كامل','غسيل موتور']).map(x=><option key={x} value={x}>{x}</option>)}</select>
+                  <input required type="number" min="0" value={price} onChange={e=>setPrice(e.target.value)} placeholder="المبلغ" className="p-3 rounded-xl text-slate-900"/>
+                  <select value={payMethod} onChange={e=>setPayMethod(e.target.value)} className="p-3 rounded-xl text-slate-900"><option value="كاش">كاش</option><option value="بنك">بنك</option><option value="دين">دين</option></select>
+                  {payMethod === 'دين' && <><input value={debtorName} onChange={e=>setDebtorName(e.target.value)} placeholder="اسم المدين" className="p-3 rounded-xl text-slate-900"/><input value={debtorPhone} onChange={e=>setDebtorPhone(e.target.value)} placeholder="رقم الهاتف" className="p-3 rounded-xl text-slate-900"/></>}
+                  <div className="grid grid-cols-2 gap-3"><label>وقت البدء<input type="time" value={startTime} onChange={e=>setStartTime(e.target.value)} className="block w-full p-3 rounded-xl text-slate-900"/></label><label>وقت الانتهاء<input type="time" value={endTime} onChange={e=>setEndTime(e.target.value)} className="block w-full p-3 rounded-xl text-slate-900"/></label></div>
+                  <div className="grid grid-cols-2 gap-3"><label className="p-3 border rounded-xl cursor-pointer">صورة قبل الغسيل<input type="file" accept="image/*" onChange={e=>handleImageUpload(e,'before')} className="block w-full text-xs"/></label><label className="p-3 border rounded-xl cursor-pointer">صورة بعد الغسيل<input type="file" accept="image/*" onChange={e=>handleImageUpload(e,'after')} className="block w-full text-xs"/></label></div>
+                  <input value={txNotes} onChange={e=>setTxNotes(e.target.value)} placeholder="ملاحظات" className="p-3 rounded-xl text-slate-900"/>
+                  <button disabled={!currentShop || selectedShopId === 'all'} className="p-3 rounded-xl bg-teal-500 text-white font-bold disabled:opacity-40">حفظ العملية</button>
+                </form>}
+                {activeTab === 'expenses' && <form onSubmit={handleAddExpense} className="grid gap-3"><h2><Wallet size={20}/> إضافة مصروف</h2><select value={expCategory} onChange={e=>setExpCategory(e.target.value)} className="p-3 rounded-xl text-slate-900">{(t.expCategories || ['مواد تنظيف','فواتير وصيانة','أخرى']).map(x=><option key={x}>{x}</option>)}</select><input required value={expTitle} onChange={e=>setExpTitle(e.target.value)} placeholder="وصف المصروف" className="p-3 rounded-xl text-slate-900"/><input required type="number" min="0" value={expAmount} onChange={e=>setExpAmount(e.target.value)} placeholder="المبلغ" className="p-3 rounded-xl text-slate-900"/><input value={expNotes} onChange={e=>setExpNotes(e.target.value)} placeholder="ملاحظات" className="p-3 rounded-xl text-slate-900"/><button disabled={!currentShop || selectedShopId === 'all'} className="p-3 rounded-xl bg-teal-500 font-bold disabled:opacity-40">حفظ المصروف</button></form>}
+                {activeTab === 'debts' && <><h2><CheckSquare size={20}/> الديون والتحصيل</h2>{ownerDebtsList.length === 0 ? <p>لا توجد ديون حالياً</p> : ownerDebtsList.map(d=><div key={d.id} className="modern-data-row"><span>{d.debtorName} — {d.amount} {t.currency}</span><button className="px-4 py-2 bg-teal-500 rounded-xl" onClick={()=>handleSettleDebtAction(d.shopId,d)}>تسديد الدين</button></div>)}</>}
+              </section>
+            )}
+
             {/* ================= 2. تبويب إدارة الفروع ================= */}
             {activeTab === 'addShop' && (
               <div className="space-y-4 animate-in fade-in duration-200">
