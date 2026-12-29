@@ -15,15 +15,6 @@ export function getSupabaseClient() {
   return client;
 }
 
-export async function signInWithSupabasePassword(email, password) {
-  const supabase = getSupabaseClient();
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) throw error;
-  const profile = await readCurrentProfile();
-  if (!profile) throw new Error('Your account is not active for this shop.');
-  return { user: data.user, profile };
-}
-
 export async function readCurrentProfile() {
   const supabase = getSupabaseClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
@@ -43,4 +34,3 @@ export async function readBusinessSettings() {
   if (error) throw error;
   return data;
 }
-
