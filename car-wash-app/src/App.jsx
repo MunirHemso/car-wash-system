@@ -18,6 +18,7 @@ import {
 } from 'firebase/auth';
 import { collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc, setDoc } from 'firebase/firestore';
 import { translations } from './translations';
+import { signInWithSupabasePassword } from './supabaseClient';
 
 export default function App() {
   const [lang, setLang] = useState(() => {
@@ -363,6 +364,19 @@ export default function App() {
 
     const cleanEmail = inputEmail.trim().toLowerCase();
     const cleanPass = inputPassword.trim();
+
+    // Supabase is opt-in during cutover; Firebase remains the fallback until profiles are provisioned.
+    if (import.meta.env.VITE_AUTH_BACKEND === 'supabase') {
+      try {
+        const { user, profile } = await signInWithSupabasePassword(cleanEmail, cleanPass);
+        setCurrentUser({ email: user.email, role: profile.role, name: profile.display_name, profileId: profile.id });
+        showToast('تم تسجيل الدخول بنجاح', 'success');
+        return;
+      } catch (supabaseError) {
+        showToast(supabaseError.message || 'بيانات الدخول غير صحيحة', 'error');
+        return;
+      }
+    }
 
     try {
       // 1. حساب المدير العام / المبرمج
