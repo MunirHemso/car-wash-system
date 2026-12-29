@@ -20,6 +20,7 @@ export default function App() {
   });
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [dashboardPeriod, setDashboardPeriod] = useState('day');
   const t = translations[lang] || translations.ar || {};
 
   const handleLanguageChange = (newLang) => {
@@ -1480,6 +1481,19 @@ export default function App() {
     + ownerRepaymentsList.filter(item=>item.method==='كاش' && inThisWeek(item.date)).reduce((sum,item)=>sum+Number(item.amount||0),0);
   const weeklyCashExpenses = ownerExpensesList.filter(item=>inThisWeek(item.date)).reduce((sum,item)=>sum+Number(item.amount||0),0);
   const weeklyCashNet = weeklyCashReceipts - weeklyCashExpenses;
+  const periodOperations = dashboardPeriod==='day'?dailyOperations:dashboardPeriod==='week'?weeklyOperations:dashboardPeriod==='month'?monthlyOperations:yearlyOperations;
+  const periodDateMatch = date => dashboardPeriod==='day'?String(date||'').slice(0,10)===dashboardToday:dashboardPeriod==='week'?inThisWeek(date):dashboardPeriod==='month'?String(date||'').startsWith(dashboardMonth):String(date||'').startsWith(dashboardYear);
+  const periodExpenses = ownerExpensesList.filter(item=>periodDateMatch(item.date));
+  const periodRepayments = ownerRepaymentsList.filter(item=>periodDateMatch(item.date));
+  const periodRevenue = periodOperations.reduce((sum,item)=>sum+Number(item.price||item.amount||0),0);
+  const periodCashReceipts = periodOperations.filter(item=>item.method==='كاش').reduce((sum,item)=>sum+Number(item.paid||0),0)+periodRepayments.filter(item=>item.method==='كاش').reduce((sum,item)=>sum+Number(item.amount||0),0);
+  const periodExpenseTotal = periodExpenses.reduce((sum,item)=>sum+Number(item.amount||0),0);
+  const periodCashNet = periodCashReceipts-periodExpenseTotal;
+  const periodDebtTotal = periodOperations.filter(item=>item.method==='دين').reduce((sum,item)=>sum+Number(item.price||0),0);
+  const periodRecentItems = [...periodOperations.map(item=>({...item,kind:'غسيل',displayAmount:Number(item.price||0),sortDate:item.date})),...periodExpenses.map(item=>({...item,kind:'مصروف',displayAmount:-Number(item.amount||0),sortDate:item.date})),...periodRepayments.map(item=>({...item,kind:'تسديد دين',displayAmount:Number(item.amount||0),sortDate:item.date}))].sort((a,b)=>String(b.sortDate||'').localeCompare(String(a.sortDate||''))).slice(0,6);
+  const periodServiceTotals = periodOperations.reduce((acc,item)=>{const name=item.service||'أخرى';acc[name]=(acc[name]||0)+1;return acc;},{});
+  const periodTopServices = Object.entries(periodServiceTotals).sort((a,b)=>b[1]-a[1]).slice(0,5);
+
 
   const serviceSummary = Object.values(ownerAllTransactions.reduce((acc,item)=>{const key=item.service||'أخرى';acc[key]=(acc[key]||0)+Number(item.price||0);return acc;},{})).sort((a,b)=>b-a).slice(0,4);
   const serviceNames = Object.keys(ownerAllTransactions.reduce((acc,item)=>{const key=item.service||'أخرى';acc[key]=(acc[key]||0)+Number(item.price||0);return acc;},{})).sort((a,b)=>{const totals=ownerAllTransactions.reduce((acc,item)=>{const key=item.service||'أخرى';acc[key]=(acc[key]||0)+Number(item.price||0);return acc;},{});return totals[b]-totals[a];}).slice(0,4);
@@ -2453,6 +2467,8 @@ export default function App() {
       {/* ================= 👔 واجهة صاحب المغسلة (تطبيق موبايل + شريط جانبي كامل) ================= */}
       {currentUser && currentUser.role === 'owner' && !['washes','expenses','debts'].includes(activeTab) && (
         <div className="modern-owner min-h-screen font-sans pb-12" dir={t.dir || 'rtl'}>
+          <aside className="modern-desktop-sidebar" aria-label="القائمة الرئيسية"><div className="modern-sidebar-brand"><Car size={29}/><div><strong>BURUJ DEV</strong><small>إدارة المغسلة</small></div></div><div className="modern-sidebar-links">{ownerMenuItems.map(item=><button type="button" key={item.id} className={activeTab===item.id?'active':''} onClick={()=>setActiveTab(item.id)}><item.icon size={20}/><span>{item.label}</span></button>)}</div></aside>
+          <nav className="modern-mobile-bottom" aria-label="التنقل السريع">{[{id:'dashboard',label:'الرئيسية',icon:PieChart},{id:'washes',label:'السيارات',icon:Car},{id:'expenses',label:'المصاريف',icon:Wallet},{id:'debts',label:'الديون',icon:CheckSquare}].map(item=><button type="button" key={item.id} className={activeTab===item.id?'active':''} onClick={()=>setActiveTab(item.id)}><item.icon size={21}/><span>{item.label}</span></button>)}<button type="button" onClick={()=>setIsSidebarOpen(true)}><Menu size={21}/><span>المزيد</span></button></nav>
           {renderMobileSidebarDrawer(
             ownerMenuItems,
             activeTab,
@@ -2485,35 +2501,16 @@ export default function App() {
                   </div>
                   <div className="modern-hero-photo"><img src="https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1100&q=85" alt="صورة سيارة رياضية حقيقية" loading="eager" onError={(event) => { event.currentTarget.style.display = 'none'; }} /></div>
                 </section>
-                <section className="modern-stats-grid" aria-label="ملخص المغسلة">
-                  {[
-                    {label:'عمليات اليوم',value:dailyOperations.length,suffix:'عملية',icon:Car,color:'cyan'},
-                    {label:'عمليات الأسبوع',value:weeklyOperations.length,suffix:'عملية',icon:Calendar,color:'violet'},
-                    {label:'عمليات الشهر',value:monthlyOperations.length,suffix:'عملية',icon:Calendar,color:'blue'},
-                    {label:'عمليات السنة',value:yearlyOperations.length,suffix:'عملية',icon:BarChart3,color:'cyan'},
-                    {label:'صافي النقد اليومي',value:dailyCashNet,suffix:t.currency,icon:Wallet,color:'green'},
-                    {label:'صافي النقد الأسبوعي',value:weeklyCashNet,suffix:t.currency,icon:Wallet,color:'green'},
-                    {label:t.cashBox||'صندوق الكاش',value:ownerCashCollected,suffix:t.currency,icon:Wallet,color:'blue'},
-                    {label:t.bankAccount||'البنك',value:ownerBankCollected,suffix:t.currency,icon:Banknote,color:'violet'},
-                    {label:'الديون الحالية',value:ownerTotalPendingDebts,suffix:t.currency,icon:CheckSquare,color:'amber'},
-                    {label:'المصاريف',value:ownerTotalExpenses,suffix:t.currency,icon:Wallet,color:'rose'},
-                    {label:'صافي الأرباح',value:ownerNetProfit,suffix:t.currency,icon:TrendingUp,color:'green'},
-                    {label:'إيرادات الشهر',value:monthlyRevenue,suffix:t.currency,icon:BarChart3,color:'blue'}
-                  ].map((stat,i)=><article key={i} className={`modern-stat modern-stat-${stat.color}`}>
-                    <div className="modern-stat-head"><span>{stat.label}</span><stat.icon size={23}/></div>
-                    <strong>{Number(stat.value||0).toLocaleString(lang==='ar'?'ar':'en-US')} <small>{stat.suffix}</small></strong>
-                  </article>)}
-                </section>
-                <section className="modern-insights">
-                  <article className="modern-panel"><h2><Clock size={20}/> آخر العمليات</h2>
-                    {recentDashboardItems.length===0?<p className="modern-empty">لا توجد عمليات بعد</p>:recentDashboardItems.map((item,index)=>
-                      <div className="modern-data-row" key={`${item.kind}-${item.id||index}`}><span><Car size={17}/>{item.kind}{item.plate?` • ${item.plate}`:''}</span><b>{item.displayAmount>0?'+':''}{item.displayAmount} {t.currency}</b></div>)}
-                  </article>
-                  <article className="modern-panel"><h2><Award size={20}/> أفضل الخدمات</h2>
-                    {serviceNames.length===0?<p className="modern-empty">لا توجد خدمات بعد</p>:serviceNames.map((name,index)=>
-                      <div className="modern-data-row" key={name}><span><Award size={17}/>{translateServiceType(name)}</span><b>{serviceSummary[index]} {t.currency}</b></div>)}
-                  </article>
-                </section>
+                <section className="modern-period-picker"><span>عرض البيانات حسب الفترة:</span><div className="modern-period-buttons">{[['day','اليومية'],['week','الأسبوعية'],['month','الشهرية'],['year','السنوية']].map(([key,label])=><button type="button" key={key} aria-pressed={dashboardPeriod===key} className={dashboardPeriod===key?'is-selected':''} onClick={()=>setDashboardPeriod(key)}>{label}</button>)}</div></section>
+                <section className="modern-stats-grid">{[
+                  {label:'عمليات الفترة',value:periodOperations.length,suffix:'عملية',icon:Car,color:'cyan'},
+                  {label:'إيرادات الفترة',value:periodRevenue,suffix:t.currency,icon:BarChart3,color:'blue'},
+                  {label:'صافي النقد',value:periodCashNet,suffix:t.currency,icon:Wallet,color:'green'},
+                  {label:'مصاريف الفترة',value:periodExpenseTotal,suffix:t.currency,icon:Wallet,color:'rose'},
+                  {label:'ديون العمليات',value:periodDebtTotal,suffix:t.currency,icon:CheckSquare,color:'amber'},
+                  {label:'المقبوضات النقدية',value:periodCashReceipts,suffix:t.currency,icon:Banknote,color:'violet'}
+                ].map((stat,i)=><article key={i} className={`modern-stat modern-stat-${stat.color}`}><div className="modern-stat-head"><span>{stat.label}</span><stat.icon size={23}/></div><strong>{Number(stat.value||0).toLocaleString(lang==='ar'?'ar':'en-US')} <small>{stat.suffix}</small></strong></article>)}</section>
+                <section className="modern-insights"><article className="modern-panel"><h2><Clock size={20}/> آخر عمليات الفترة</h2>{periodRecentItems.length===0?<p className="modern-empty">لا توجد عمليات خلال هذه الفترة</p>:periodRecentItems.map((item,index)=><div className="modern-data-row" key={`${item.kind}-${item.id||index}`}><span><Car size={17}/>{item.kind}{item.plate?` • ${item.plate}`:''}</span><b>{item.displayAmount>0?'+':''}{item.displayAmount} {t.currency}</b></div>)}</article><article className="modern-panel"><h2><Award size={20}/> أفضل خدمات الفترة</h2>{periodTopServices.length===0?<p className="modern-empty">لا توجد خدمات خلال هذه الفترة</p>:periodTopServices.map(([name,count])=><div className="modern-data-row" key={name}><span><Award size={17}/>{translateServiceType(name)}</span><b>{count} عملية</b></div>)}</article></section>
                 <section className="modern-quick-actions">
                   <h2>الوصول السريع</h2>
                   <div className="modern-action-grid">
@@ -2980,9 +2977,11 @@ export default function App() {
 
       {/* ================= 🧽 واجهة عامل الفرع (موبايل + شريط جانبي مع بحث النمرة والخدمات المصححة وخيار "أخرى") ================= */}
       {currentUser && currentUser.role === 'owner' && ['washes','expenses','debts'].includes(activeTab) && (
-        <div className="min-h-screen bg-slate-100 font-sans pb-12" dir={t.dir || 'rtl'}>
+        <div className="modern-owner min-h-screen font-sans pb-12" dir={t.dir || 'rtl'}>
+          <aside className="modern-desktop-sidebar" aria-label="القائمة الرئيسية"><div className="modern-sidebar-brand"><Car size={29}/><div><strong>BURUJ DEV</strong><small>إدارة المغسلة</small></div></div><div className="modern-sidebar-links">{ownerMenuItems.map(item=><button type="button" key={item.id} className={activeTab===item.id?'active':''} onClick={()=>setActiveTab(item.id)}><item.icon size={20}/><span>{item.label}</span></button>)}</div></aside>
+          <nav className="modern-mobile-bottom" aria-label="التنقل السريع">{[{id:'dashboard',label:'الرئيسية',icon:PieChart},{id:'washes',label:'السيارات',icon:Car},{id:'expenses',label:'المصاريف',icon:Wallet},{id:'debts',label:'الديون',icon:CheckSquare}].map(item=><button type="button" key={item.id} className={activeTab===item.id?'active':''} onClick={()=>setActiveTab(item.id)}><item.icon size={21}/><span>{item.label}</span></button>)}<button type="button" onClick={()=>setIsSidebarOpen(true)}><Menu size={21}/><span>المزيد</span></button></nav>
           {renderMobileSidebarDrawer(
-            workerMenuItems,
+            ownerMenuItems,
             activeTab,
             (id) => setActiveTab(id),
             currentUser.ownerName || (t.ownerDashboard || 'إدارة المحل'),
