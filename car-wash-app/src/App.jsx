@@ -6,17 +6,7 @@ import {
   LogOut, CheckCircle, UsersRound, Globe, ChevronDown, Menu, X, Share2, Search, Calendar, Lock, KeyRound, Check, Banknote,
   BarChart3, TrendingUp, PieChart
 } from 'lucide-react';
-import { auth, db } from './firebase';
-import { initializeApp, getApps } from 'firebase/app';
-import { 
-  signInWithEmailAndPassword, 
-  createUserWithEmailAndPassword,
-  sendEmailVerification,
-  sendPasswordResetEmail, 
-  signOut,
-  getAuth
-} from 'firebase/auth';
-import { collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc, setDoc } from 'firebase/firestore';
+import {supabase, db, collection, doc, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, login, logout, loadIdentity, requestReset, resendVerification, provisionAccount} from './supabaseBackend';
 import { translations } from './translations';
 
 export default function App() {
@@ -38,29 +28,28 @@ export default function App() {
     } catch (e) {}
   };
 
-  const [currentUser, setCurrentUser] = useState(() => {
-    try {
-      const savedUser = localStorage.getItem('carWash_currentUser');
-      return savedUser ? JSON.parse(savedUser) : null;
-    } catch (e) {
-      return null;
-    }
-  });
-
+  const [currentUser, setCurrentUser] = useState(null);
+  const [isRecovery, setIsRecovery] = useState(false);
   useEffect(() => {
-    if (currentUser) {
-      localStorage.setItem('carWash_currentUser', JSON.stringify(currentUser));
-    } else {
-      localStorage.removeItem('carWash_currentUser');
-    }
-  }, [currentUser]);
+    localStorage.removeItem('carWash_currentUser');
+    let active = true;
+    const restore = async () => {
+      try {
+        const identity = await loadIdentity();
+        if (active && identity) applyIdentity(identity);
+      } catch (error) { console.error('Session restore failed',error.message); }
+    };
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((event)=>{
+      if(event==='PASSWORD_RECOVERY'){setIsRecovery(true);setCurrentUser(null);}
+      else if(event==='SIGNED_OUT'){setCurrentUser(null);setShops([]);}
+      else if(event==='INITIAL_SESSION') setTimeout(restore,0);
+    });
+    return ()=>{active=false;subscription.unsubscribe();};
+  }, []);
 
   const handleLogout = async () => {
-    try {
-      await signOut(auth);
-    } catch (e) {}
-    setCurrentUser(null);
-    localStorage.removeItem('carWash_currentUser');
+    try { await logout(); } catch (e) { showToast(e.message,'error'); return; }
+    setCurrentUser(null);setShops([]);setTransactions({});setExpenses({});setDebts({});setDebtRepayments({});setAnnouncements({});
     setIsSidebarOpen(false);
   };
 
@@ -86,10 +75,6 @@ export default function App() {
       if (!snapshot.empty) {
         const fetched = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         setPricingPlans(fetched);
-      } else {
-        pricingPlans.forEach(async (p) => {
-          await setDoc(doc(db, "platformPricingPlans", String(p.id)), p);
-        });
       }
     });
     return () => unsubPlans();
@@ -357,140 +342,43 @@ export default function App() {
   };
 
   // تسجيل الدخول مع شرط تفعيل Gmail الصارم للعميل والعامل
-  const handleFirebaseLogin = async (e) => {
+  const applyIdentity = ({user,shops:allowedShops}) => {
+    setShops(allowedShops);
+    setCurrentUser(user);
+    if(user.role==='worker')setSelectedShopId(user.shopId);
+    if(user.role==='owner')setSelectedShopId(user.ownedShops.find(s=>s.status==='active')?.id||'none');
+  };
+  const handleSupabaseLogin = async (e) => {
     e.preventDefault();
     if (!inputEmail || !inputPassword) return showToast(t.enterEmailPass || 'يرجى إدخال البريد وكلمة المرور', 'error');
-
-    const cleanEmail = inputEmail.trim().toLowerCase();
-    const cleanPass = inputPassword.trim();
-
+    const cleanEmail=inputEmail.trim().toLowerCase();
     try {
-      // 1. حساب المدير العام / المبرمج
-      if (cleanEmail === "munir@gmail.com") {
-        try {
-          await signInWithEmailAndPassword(auth, cleanEmail, cleanPass);
-        } catch (authErr) {
-          if (authErr.code === 'auth/user-not-found' || authErr.code === 'auth/invalid-credential') {
-            try { await createUserWithEmailAndPassword(auth, cleanEmail, cleanPass); } catch (e) {}
-          }
-        }
-        setCurrentUser({ email: cleanEmail, role: 'programmer', name: 'المبرمج (المدير العام)' });
-        return;
-      }
-
-      // 2. فحص تسجيل دخول العامل (Worker)
-      const targetShop = shops.find(s => 
-        s.workerEmail && 
-        s.workerEmail.trim().toLowerCase() === cleanEmail && 
-        String(s.workerPass || '').trim() === cleanPass
-      );
-
-      if (targetShop) {
-        if (targetShop.status === 'suspended') {
-          showToast(t.suspendedShopMsg || 'تم إيقاف هذا الفرع', 'error');
-          return;
-        }
-
-        try {
-          const workerCred = await signInWithEmailAndPassword(auth, cleanEmail, cleanPass);
-          if (!workerCred.user.emailVerified) {
-            setLastUnverifiedUser(workerCred.user);
-            setIsResendVerificationAvailable(true);
-            showToast(t.workerEmailNotVerifiedMsg || 'يرجى تفعيل بريد العامل عبر Gmail قبل تسجيل الدخول', 'error');
-            return;
-          }
-        } catch (authErr) {}
-
-        const workerData = {
-          email: cleanEmail,
-          role: 'worker',
-          shopId: targetShop.id,
-          shopName: targetShop.name,
-          shopInfo: targetShop
-        };
-        setCurrentUser(workerData);
-        showToast('تم تسجيل دخول العامل بنجاح', 'success');
-        return;
-      }
-
-      // 3. فحص تسجيل دخول صاحب المغسلة (Owner)
-      const ownedShops = shops.filter(s => s.ownerEmail && s.ownerEmail.trim().toLowerCase() === cleanEmail);
-      if (ownedShops.length > 0) {
-        const firstShop = ownedShops[0];
-        const activeOrValidShops = ownedShops.filter(s => s.status !== 'suspended');
-        if (activeOrValidShops.length === 0) {
-          showToast(t.suspendedAccountMsg || 'تم تجميد هذا الحساب مؤقتاً', 'error');
-          return;
-        }
-
-        try {
-          const userCredential = await signInWithEmailAndPassword(auth, cleanEmail, cleanPass);
-          const user = userCredential.user;
-
-          if (!user.emailVerified) {
-            setLastUnverifiedUser(user);
-            setIsResendVerificationAvailable(true);
-            showToast(t.emailNotVerifiedMsg || 'يرجى تأكيد حسابك أولاً بالضغط على الرابط المرسل إلى Gmail', 'error');
-            return;
-          }
-        } catch (authErr) {
-          if (String(firstShop.ownerPass || '').trim() === cleanPass) {
-          } else {
-            showToast(t.loginError || 'بيانات الدخول غير صحيحة', 'error');
-            return;
-          }
-        }
-
-        const realShops = ownedShops.filter(s => !s.isProfileOnly);
-        const userData = {
-          email: cleanEmail,
-          role: 'owner',
-          ownerName: firstShop.owner,
-          taxNumber: firstShop.taxNumber || (t.unregistered || 'غير مسجل'),
-          ownedShops: realShops
-        };
-        setCurrentUser(userData);
-        if (realShops.length > 0) {
-          const activeFirst = realShops.find(s => s.status !== 'suspended') || realShops[0];
-          setSelectedShopId(activeFirst.id);
-        } else {
-          setSelectedShopId('none');
-        }
-        return;
-      }
-
-      showToast(t.loginError || 'بيانات الدخول غير صحيحة', 'error');
-    } catch (error) {
-      console.error(error);
-      showToast(t.loginFailed || 'فشل تسجيل الدخول', 'error');
+      await login(cleanEmail,inputPassword);
+      const identity=await loadIdentity();
+      if(!identity){await logout();throw Error(t.loginError||'الحساب غير فعال');}
+      applyIdentity(identity);
+      setInputPassword('');
+    } catch(error) {
+      if(error.code==='email_not_confirmed'){setLastUnverifiedUser(cleanEmail);setIsResendVerificationAvailable(true);}
+      showToast(t.loginError||'بيانات الدخول غير صحيحة أو الحساب غير فعال','error');
     }
   };
-
   const handleResendVerification = async () => {
-    if (!lastUnverifiedUser) return;
-    try {
-      await sendEmailVerification(lastUnverifiedUser);
-      showToast(t.verificationEmailSent || 'تم إرسال رابط تأكيد جديد إلى بريدك الإلكتروني', 'success');
-      setIsResendVerificationAvailable(false);
-    } catch (e) {
-      showToast('يرجى الانتظار قليلاً قبل إعادة المحاولة', 'error');
-    }
+    if(!lastUnverifiedUser)return;
+    try{await resendVerification(lastUnverifiedUser);setIsResendVerificationAvailable(false);showToast(t.verificationEmailSent||'تم إرسال رابط التأكيد','success');}
+    catch(error){showToast('تعذر إرسال الرابط: '+error.message,'error');}
   };
-
   const handleForgotPassword = async (e) => {
     e.preventDefault();
-    if (!inputEmail) {
-      showToast(t.enterEmailFirst || 'يرجى إدخال البريد أولاً', 'error');
-      return;
-    }
-    try {
-      await sendPasswordResetEmail(auth, inputEmail.trim().toLowerCase());
-      showToast(t.resetSent || 'تم إرسال رابط استعادة كلمة المرور إلى Gmail', 'success');
-      setIsForgotPasswordView(false);
-    } catch (error) {
-      console.error(error);
-      showToast(t.resetError || 'حدث خطأ أثناء إرسال الرابط، تأكد من صحة البريد', 'error');
-    }
+    try{await requestReset(inputEmail.trim().toLowerCase());showToast(t.resetSent||'تم إرسال رابط استعادة كلمة المرور','success');setIsForgotPasswordView(false);}
+    catch(error){showToast(error.message,'error');}
+  };
+  const handleRecovery = async(e)=>{
+    e.preventDefault();
+    if(inputPassword.length<8)return showToast('كلمة المرور يجب أن تكون 8 أحرف على الأقل','error');
+    const {error}=await supabase.auth.updateUser({password:inputPassword});
+    if(error)return showToast(error.message,'error');
+    await logout();setInputPassword('');setIsRecovery(false);showToast('تم تغيير كلمة المرور','success');
   };
 
   // إضافة العميل الجديد مع التحقق من رقم الهاتف 11 رقم بالضبط
@@ -519,24 +407,7 @@ export default function App() {
     }
 
     try {
-      try {
-        const secondaryAppName = 'SecondaryAuthApp';
-        let secondaryApp = getApps().find(app => app.name === secondaryAppName);
-        if (!secondaryApp) {
-          secondaryApp = initializeApp(auth.app.options, secondaryAppName);
-        }
-        const secondaryAuth = getAuth(secondaryApp);
-        const ownerPassword = newClientOwnerPass || '123456';
-        
-        const userCredential = await createUserWithEmailAndPassword(secondaryAuth, cleanOwnerEmail, ownerPassword);
-        await sendEmailVerification(userCredential.user);
-        await signOut(secondaryAuth);
-      } catch (authCreateErr) {
-        if (authCreateErr.code === 'auth/email-already-in-use') {
-          showToast(t.emailAlreadyExistsError || 'هذا البريد مسجل مسبقاً في المنظومة!', 'error');
-          return;
-        }
-      }
+      await provisionAccount('owner',cleanOwnerEmail,newClientOwnerPass);
 
       const shopId = Date.now();
       const trialExpiry = new Date();
@@ -553,10 +424,8 @@ export default function App() {
         isProfileOnly: true,
         owner: newClientName.trim(),
         ownerEmail: cleanOwnerEmail,
-        ownerPass: newClientOwnerPass || '123456',
         taxNumber: newClientTax.trim() || (t.unregistered || 'غير مسجل'),
         workerEmail: '',
-        workerPass: '',
         phone: newClientPhone.trim() || '+90 ...',
         address: (t.unspecified || 'غير محدد'),
         code: 'OWNER-' + Math.floor(100 + Math.random() * 900),
@@ -569,6 +438,7 @@ export default function App() {
       };
 
       await setDoc(doc(db, "platformShops", String(shopId)), newClientShopObj);
+      await resendVerification(cleanOwnerEmail).catch(error=>showToast('تم إنشاء الحساب لكن تعذر إرسال رابط التفعيل: '+error.message,'error'));
 
       setNewClientName('');
       setNewClientEmail('');
@@ -622,8 +492,7 @@ export default function App() {
         await updateDoc(doc(db, "platformShops", String(shop.id)), {
           owner: editingClientData.ownerName.trim(),
           taxNumber: editingClientData.taxNumber.trim(),
-          phone: editingClientData.phone.trim(),
-          ownerPass: editingClientData.ownerPass || shop.ownerPass || '123456'
+          phone: editingClientData.phone.trim()
         });
       }
       setEditingClientData(null);
@@ -703,7 +572,7 @@ export default function App() {
     const now = new Date();
     const days = planObj.durationDays ? Number(planObj.durationDays) : 30;
 
-    if (planObj.type === 'lifetime' || days > 3000) {
+    if (planObj.type === 'sale' || planObj.type === 'lifetime' || days > 3000) {
       expiryDate = t.lifetimeDuration || 'مدى الحياة';
     } else {
       now.setDate(now.getDate() + days);
@@ -717,6 +586,8 @@ export default function App() {
       for (const shop of clientShops) {
         await updateDoc(doc(db, "platformShops", String(shop.id)), {
           subscriptionType: planObj.name,
+          licenseMode: planObj.type==='sale'?'sale':(planObj.type==='lifetime'||days>3000?'lifetime':'subscription'),
+          planPrice: Number(planObj.price)||0,
           subscriptionExpiry: expiryDate,
           maxAllowedShops: maxShops,
           status: 'active',
@@ -739,6 +610,7 @@ export default function App() {
           const clientShops = shops.filter(s => s.ownerEmail.toLowerCase() === clientEmail.toLowerCase());
           for (const shop of clientShops) {
             await updateDoc(doc(db, "platformShops", String(shop.id)), {
+              licenseMode: 'subscription',
               subscriptionType: 'expired',
               subscriptionExpiry: t.expiredDuration || 'منتهي الصلاحية',
               status: 'suspended'
@@ -821,14 +693,8 @@ export default function App() {
 
   const handleSettleDebtAction = async (shopId, debtObj) => {
     try {
-      await deleteDoc(doc(db, "shops", String(shopId), "debts", String(debtObj.id)));
-      await addDoc(collection(db, "shops", String(shopId), "debtRepayments"), {
-        debtorName: debtObj.debtorName,
-        amount: debtObj.amount,
-        method: repayMethod,
-        notes: repayNotes || 'تسديد دين',
-        date: repayDate
-      });
+      const {error}=await supabase.rpc('cw_settle_debt',{p_shop:String(shopId),p_id:String(debtObj.id),p_details:{method:repayMethod,notes:repayNotes||'تسديد دين',date:repayDate}});
+      if(error)throw error;
       setSettlingDebtId(null);
       setRepayNotes('');
       const rawMsg = t.debtSettledSuccess || 'تم تسديد دين {name} بمبلغ {amount} بنجاح';
@@ -996,7 +862,7 @@ export default function App() {
   // حفظ الفرع بواسطة صاحب المغسلة مع التحقق من رقم الهاتف 11 رقم بالضبط
   const handleOwnerSaveShop = async (e) => {
     e.preventDefault();
-    if (!newShopName || !newWorkerEmail || !newWorkerPass) {
+    if (!newShopName || !newWorkerEmail || (!editingShopId && !newWorkerPass)) {
       return showToast(t.fillShopFieldsError || 'يرجى ملء جميع الحقول المطلوبة', 'error');
     }
 
@@ -1033,17 +899,12 @@ export default function App() {
     }
 
     try {
-      try {
-        const secondaryAppName = 'SecondaryAuthApp_Worker';
-        let secondaryApp = getApps().find(app => app.name === secondaryAppName);
-        if (!secondaryApp) {
-          secondaryApp = initializeApp(auth.app.options, secondaryAppName);
-        }
-        const secondaryAuth = getAuth(secondaryApp);
-        const userCred = await createUserWithEmailAndPassword(secondaryAuth, cleanWorkerEmail, cleanWorkerPass);
-        await sendEmailVerification(userCred.user);
-        await signOut(secondaryAuth);
-      } catch (workerAuthErr) {}
+      const priorShop=shops.find(s=>String(s.id)===String(editingShopId));
+      const newWorker=!priorShop||priorShop.workerEmail?.toLowerCase()!==cleanWorkerEmail;
+      if(newWorker){
+        if(cleanWorkerPass.length<8)throw Error('كلمة مرور العامل يجب أن تكون 8 أحرف على الأقل');
+        await provisionAccount('worker',cleanWorkerEmail,cleanWorkerPass,editingShopId||null);
+      }
 
       const shopId = editingShopId ? editingShopId : Date.now();
       const trialExpiry = new Date();
@@ -1062,7 +923,6 @@ export default function App() {
         ownerEmail: currentUser?.email || masterAccount.ownerEmail || '',
         taxNumber: currentUser?.taxNumber || masterAccount.taxNumber || ownerTaxNumber || (t.unregistered || 'غير مسجل'),
         workerEmail: cleanWorkerEmail,
-        workerPass: cleanWorkerPass,
         phone: newShopPhone.trim() || '+90 ...',
         address: newShopAddress.trim() || (t.unspecified || 'غير محدد'),
         code: existingShop.code || ('SHOP-' + Math.floor(100 + Math.random() * 900)),
@@ -1074,7 +934,12 @@ export default function App() {
         suspendedAt: existingShop.suspendedAt || null
       };
 
-      await setDoc(doc(db, "platformShops", String(shopId)), shopObj);
+      if(editingShopId){
+        await updateDoc(doc(db,"platformShops",String(shopId)),{name:shopObj.name,owner:shopObj.owner,taxNumber:shopObj.taxNumber,workerEmail:shopObj.workerEmail,phone:shopObj.phone,address:shopObj.address});
+      }else{
+        await setDoc(doc(db,"platformShops",String(shopId)),shopObj);
+      }
+      if(newWorker)await resendVerification(cleanWorkerEmail).catch(error=>showToast('تم إنشاء العامل لكن تعذر إرسال رابط التفعيل: '+error.message,'error'));
 
       if (!editingShopId && masterAccount.isProfileOnly) {
         await deleteDoc(doc(db, "platformShops", String(masterAccount.id)));
@@ -1098,7 +963,7 @@ export default function App() {
     setEditingShopId(shop.id);
     setNewShopName(shop.name);
     setNewWorkerEmail(shop.workerEmail || '');
-    setNewWorkerPass(shop.workerPass || '');
+    setNewWorkerPass('');
     setNewShopPhone(shop.phone || '');
     setNewShopAddress(shop.address || '');
     setActiveTab('addShop');
@@ -1182,15 +1047,11 @@ export default function App() {
         setEditingTxId(null);
         showToast(t.txUpdatedSuccess || 'تم تحديث العملية بنجاح', 'success');
       } else {
-        await addDoc(collection(db, "shops", String(shopId), "transactions"), {
-          vehicleCategory, carModel: vehicleCategory === 'سيارة' ? carModel : 'دراجة نارية', plate: plateNumber.trim().toUpperCase(), service: finalServiceType, price: Number(price), paid: payMethod === 'دين' ? 0 : Number(price), method: payMethod, notes: txNotes, startTime, endTime, date: todayDateStr, beforePhoto, afterPhoto
-        });
-        if (payMethod === 'دين') {
-          await addDoc(collection(db, "shops", String(shopId), "debts"), {
-            debtorName: debtorName.trim() || plateNumber.trim().toUpperCase(), phone: debtorPhone.trim(), service: finalServiceType, amount: Number(price), date: todayDateStr, addedBy: 'عامل الفرع'
-          });
-          setDebtorName(''); setDebtorPhone('');
-        }
+        const p_wash={vehicleCategory,carModel:vehicleCategory==='سيارة'?carModel:'دراجة نارية',plate:plateNumber.trim().toUpperCase(),service:finalServiceType,price:Number(price),paid:payMethod==='دين'?0:Number(price),method:payMethod,notes:txNotes,startTime,endTime,date:todayDateStr,beforePhoto,afterPhoto};
+        const p_debt=payMethod==='دين'?{debtorName:debtorName.trim()||plateNumber.trim().toUpperCase(),phone:debtorPhone.trim(),service:finalServiceType,amount:Number(price),date:todayDateStr,addedBy:'عامل الفرع'}:null;
+        const {error}=await supabase.rpc('cw_add_wash',{p_shop:String(shopId),p_wash,p_debt});
+        if(error)throw error;
+        if(p_debt){setDebtorName('');setDebtorPhone('');}
         showToast(t.txAddedSuccess || 'تم حفظ العملية بنجاح', 'success');
       }
       setPlateNumber(''); setCarModel(''); setPrice(''); setTxNotes(''); setBeforePhoto(null); setAfterPhoto(null); setCustomServiceName('');
@@ -1272,7 +1133,7 @@ export default function App() {
       id: planId,
       name: newPlanName.trim(),
       type: newPlanType ? newPlanType.toLowerCase().replace(/\s+/g, '_') : planId,
-      durationDays: Number(newPlanDays) || 30,
+      durationDays: newPlanType==='sale'?99999:Number(newPlanDays)||30,
       price: Number(newPlanPrice),
       maxShops: Number(newPlanMaxShops)
     };
@@ -1550,10 +1411,10 @@ export default function App() {
       else if (subTypeLower.includes('مدى الحياة') || subTypeLower.includes('lifetime')) planPriceVal = 15000;
       else if (subTypeLower.includes('تجربة') || subTypeLower.includes('trial')) planPriceVal = 0;
 
+      if(s.planPrice!=null)planPriceVal=Number(s.planPrice)||0;
       clientsMap[key] = {
         ownerEmail: s.ownerEmail,
         ownerName: s.owner || 'عميل',
-        ownerPass: s.ownerPass || '123456',
         phone: s.phone || '+90...',
         taxNumber: s.taxNumber || (t.unregistered || 'غير مسجل'),
         subscriptionType: s.subscriptionType || (t.trialPackageName || 'تجربة مجانية'),
@@ -2018,7 +1879,12 @@ export default function App() {
               </p>
             </div>
 
-            {isForgotPasswordView ? (
+            {isRecovery ? (
+              <form onSubmit={handleRecovery} className="space-y-4">
+                <input type="password" minLength={8} value={inputPassword} onChange={e=>setInputPassword(e.target.value)} placeholder={t.password||'كلمة المرور الجديدة'} className="w-full px-4 py-3 border border-slate-200 rounded-2xl" required />
+                <button type="submit" className="w-full bg-blue-600 text-white py-3.5 rounded-2xl font-bold">{t.save||'حفظ'}</button>
+              </form>
+            ) : isForgotPasswordView ? (
               <form onSubmit={handleForgotPassword} className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">{t.email || 'البريد الإلكتروني (Gmail)'}</label>
@@ -2045,7 +1911,7 @@ export default function App() {
                 </button>
               </form>
             ) : (
-              <form onSubmit={handleFirebaseLogin} className="space-y-4">
+              <form onSubmit={handleSupabaseLogin} className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">{t.email || 'البريد الإلكتروني'}</label>
                   <input 
@@ -2184,8 +2050,7 @@ export default function App() {
                         ownerEmail: clientObj.ownerEmail,
                         ownerName: clientObj.ownerName,
                         phone: clientObj.phone,
-                        taxNumber: clientObj.taxNumber,
-                        ownerPass: clientObj.ownerPass
+                        taxNumber: clientObj.taxNumber
                       })}
                       className="flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-blue-50 text-blue-700 text-[11px] font-bold cursor-pointer"
                     >
@@ -2411,7 +2276,7 @@ export default function App() {
                     <form onSubmit={handleProgrammerAddClient} className="space-y-3">
                       <input type="text" placeholder={t.clientFullName} value={newClientName} onChange={e => setNewClientName(e.target.value)} className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-xs bg-slate-50" required />
                       <input type="email" placeholder={t.clientEmail} value={newClientEmail} onChange={e => setNewClientEmail(e.target.value)} className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-xs bg-slate-50" required />
-                      <input type="text" placeholder={t.clientOwnerPass} value={newClientOwnerPass} onChange={e => setNewClientOwnerPass(e.target.value)} className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-xs bg-slate-50" required />
+                      <input type="password" minLength={8} placeholder={t.clientOwnerPass} value={newClientOwnerPass} onChange={e => setNewClientOwnerPass(e.target.value)} className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-xs bg-slate-50" required />
                       <input type="text" placeholder={t.clientPhone + ' (11 رقم)'} value={newClientPhone} onChange={e => handlePhoneInputChange(e, setNewClientPhone)} maxLength={11} className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-xs bg-slate-50" />
                       <input type="text" placeholder={t.clientTax} value={newClientTax} onChange={e => setNewClientTax(e.target.value)} className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-xs bg-slate-50" />
                       <div className="space-y-1.5">
@@ -2437,7 +2302,8 @@ export default function App() {
                       <input type="text" placeholder={t.planName} value={newPlanName} onChange={e => setNewPlanName(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs" required />
                       <input type="number" placeholder={t.planPrice} value={newPlanPrice} onChange={e => setNewPlanPrice(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs" required />
                       <input type="number" placeholder={t.planMaxShops} value={newPlanMaxShops} onChange={e => setNewPlanMaxShops(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs" required />
-                      <input type="number" placeholder={t.planDays} value={newPlanDays} onChange={e => setNewPlanDays(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs" required />
+                      <select value={newPlanType} onChange={e=>setNewPlanType(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs"><option value=""> {lang==='tr'?'Abonelik':lang==='en'?'Subscription':'اشتراك'} </option><option value="sale">{lang==='tr'?'Tek seferlik satış':lang==='en'?'Full sale (one-time)':'بيع كامل (دفعة واحدة)'}</option></select>
+                      <input type="number" disabled={newPlanType==='sale'} placeholder={t.planDays} value={newPlanDays} onChange={e => setNewPlanDays(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs" required />
                       <button type="submit" className="w-full py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer">{t.addNewPlanBtn}</button>
                     </form>
 
@@ -2803,7 +2669,7 @@ export default function App() {
                   </div>
                   <input type="text" placeholder={t.shopNamePlaceholder} value={newShopName} onChange={e => setNewShopName(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50" required />
                   <input type="email" placeholder={t.workerEmailLabel} value={newWorkerEmail} onChange={e => setNewWorkerEmail(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50" required />
-                  <input type="text" placeholder={t.workerPassLabel} value={newWorkerPass} onChange={e => setNewWorkerPass(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50" required />
+                  <input type="password" minLength={8} placeholder={t.workerPassLabel} value={newWorkerPass} onChange={e => setNewWorkerPass(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50" required={!editingShopId} />
                   <input type="text" placeholder={t.shopPhoneLabel + ' (11 رقم)'} value={newShopPhone} onChange={e => handlePhoneInputChange(e, setNewShopPhone)} maxLength={11} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50" />
                   <input type="text" placeholder={t.shopAddressPlaceholder} value={newShopAddress} onChange={e => setNewShopAddress(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50" />
                   <button type="submit" className="w-full py-3 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer">
