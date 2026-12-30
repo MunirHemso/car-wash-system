@@ -2235,7 +2235,7 @@ export default function App() {
         <ShopShell user={currentUser} lang={lang} t={t} tab={activeTab}
           navigate={navigate} logout={handleLogout} notices={(announcements[selectedShopId] || []).length}>
           {activeTab==='dashboard' && (
-            <Dashboard key={dashboardDate+dashboardPeriod} lang={lang} t={t} data={shopData}
+            <Dashboard key={dashboardDate+dashboardPeriod} lang={lang} t={t} ownerName={currentUser.ownerName || masterOwnerAccount?.ownerName || ''} data={shopData}
               period={dashboardPeriod} changePeriod={setDashboardPeriod}
               anchor={dashboardDate} setAnchor={setDashboardDate}
               navigate={navigate} translateService={translateServiceType}/>
