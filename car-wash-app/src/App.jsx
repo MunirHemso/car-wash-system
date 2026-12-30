@@ -2335,7 +2335,7 @@ export default function App() {
 
             {/* كشف الحسابات والتقارير: شاشة موحدة */}
             {activeTab === 'accounting' && (
-              <AccountingReports data={shopData} shopName={shopName} currency={t.currency||'ليرة'}
+              <AccountingReports lang={lang} data={shopData} shopName={shopName} currency={t.currency||'ليرة'}
                 translateService={translateServiceType} onPrint={handlePrintAccountingPdf}
                 onShare={handleShareReportWhatsApp}/>
             )}
