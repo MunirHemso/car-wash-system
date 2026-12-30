@@ -54,7 +54,7 @@ export default function App() {
       } catch (error) { console.error('Session restore failed',error.message); }
     };
     const {data:{subscription}}=supabase.auth.onAuthStateChange((event)=>{
-      if(event==='PASSWORD_RECOVERY'){setIsRecovery(true);setCurrentUser(null);}
+      if(event==='PASSWORD_RECOVERY'||(event==='SIGNED_IN'&&new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type')==='invite')){setIsRecovery(true);setCurrentUser(null);}
       else if(event==='SIGNED_OUT'){setCurrentUser(null);setShops([]);}
       else if(event==='INITIAL_SESSION') setTimeout(restore,0);
     });
