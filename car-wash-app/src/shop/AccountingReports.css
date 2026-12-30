@@ -5,3 +5,43 @@
 .ar-chart-card h3{flex-shrink:0;line-height:1.5;min-height:24px}
 .ar-trend > svg{flex:1;min-height:170px;max-height:210px}
 @media(max-width:680px){.ar-chart-card{min-height:240px}}
+
+
+/* Prevent mobile viewport from expanding to the intrinsic width of report controls. */
+.cw-shell:has(.ar-root){max-width:100%;min-width:0;overflow-x:clip}
+.cw-shell:has(.ar-root) .cw-main.cw-page{width:100%;min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)}
+.cw-shell:has(.ar-root) .cw-main.cw-page>*{min-width:0;max-width:100%}
+.ar-root,.ar-root *{box-sizing:border-box}
+.ar-root{width:100%;max-width:100%;min-width:0;overflow-x:clip}
+.ar-root :is(.ar-mode-tabs,.ar-filter,.ar-summary,.ar-charts,.ar-ledger,.ar-chart-card){min-width:0;max-width:100%}
+.ar-chart-card{overflow:hidden}
+.ar-chart-body{min-width:0}
+.ar-table-scroll{max-width:100%;min-width:0}
+@media(max-width:680px){
+  .cw-shell:has(.ar-root){width:100%;overflow-x:clip}
+  .cw-shell:has(.ar-root) .cw-main.cw-page{padding-inline:10px;width:100%;overflow-x:clip}
+  .ar-root{gap:12px}
+  .ar-mode-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+  .ar-mode-tabs button{min-width:0;white-space:normal;line-height:1.35;overflow-wrap:anywhere}
+  .ar-filter{display:flex;flex-direction:column;align-items:stretch;gap:9px;width:100%}
+  .ar-periods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:6px}
+  .ar-periods button{min-width:0;white-space:normal;min-height:39px;font-size:11px}
+  .ar-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:7px}
+  .ar-dates label{min-width:0;display:flex;flex-direction:column;align-items:stretch}
+  .ar-dates input{width:100%;min-width:0;font-size:12px}
+  .ar-export{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:6px}
+  .ar-export button{min-width:0;display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
+  .ar-export button svg{width:15px;height:15px;flex-shrink:0}
+  .ar-summary{grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:8px}
+  .ar-metric{min-width:0;max-width:100%;overflow:hidden}
+  .ar-metric strong{overflow-wrap:anywhere}
+  .ar-charts{grid-template-columns:minmax(0,1fr);width:100%}
+  .ar-chart-card{min-width:0;width:100%}
+  .ar-chart-body{flex-wrap:wrap}
+  .ar-ledger{min-width:0;width:100%}
+  .ar-ledger-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+  .ar-ledger-tabs button{min-width:0}
+  .ar-ledger-top{flex-wrap:wrap}
+  .ar-ledger-top input{width:100%;max-width:none}
+  .ar-date-caption{overflow-wrap:anywhere;line-height:1.7}
+}
