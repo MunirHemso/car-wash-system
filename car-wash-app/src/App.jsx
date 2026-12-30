@@ -5,7 +5,7 @@ import {
   DollarSign, Mail, AlertTriangle, Trash2, Edit3, Image as ImageIcon,
   RefreshCw, Bike, Bell, Award, FileSpreadsheet, UserPlus, Wallet,
   LogOut, CheckCircle, UsersRound, Globe, ChevronDown, Menu, X, Share2, Search, Calendar, Lock, KeyRound, Check, Banknote,
-  BarChart3, TrendingUp, PieChart
+  BarChart3, TrendingUp, PieChart, HandCoins
 } from 'lucide-react';
 import {changed,supabase, db, collection, doc, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, login, logout, loadIdentity, requestReset, resendVerification, provisionAccount} from './supabaseBackend';
 import { translations } from './translations';
