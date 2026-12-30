@@ -9,7 +9,7 @@ import {
   LogOut, CheckCircle, UsersRound, Globe, ChevronDown, Menu, X, Share2, Search, Calendar, Lock, KeyRound, Check, Banknote,
   BarChart3, TrendingUp, PieChart, HandCoins
 } from 'lucide-react';
-import {changed,supabase, db, collection, doc, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, login, logout, loadIdentity, requestReset, resendVerification, provisionAccount} from './supabaseBackend';
+import {changed,supabase,initialAuthLinkType, db, collection, doc, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, login, logout, loadIdentity, requestReset, resendVerification, provisionAccount} from './supabaseBackend';
 import { translations } from './translations';
 import {ShopShell, Preferences} from './shop/ShopShell';
 import {Dashboard} from './shop/Dashboard';
@@ -35,7 +35,12 @@ export default function App() {
   const t = translations[lang] || translations.ar || {};
   const ui = labels[lang] || labels.ar;
 
-  const handleLanguageChange = (newLang) => {
+  const handleLanguageChange = async (newLang) => {
+    if(currentUser?.role==='owner'&&['ar','tr'].includes(newLang)){
+      const {error}=await supabase.auth.updateUser({data:{email_language:newLang}});
+      if(error){showToast(lang==='tr'?'E-posta dili kaydedilemedi':lang==='en'?'Could not save email language':'تعذر حفظ لغة البريد','error');return;}
+      setCurrentUser(prev=>prev?{...prev,emailLanguage:newLang}:prev);
+    }
     setLang(newLang);
     try {
       localStorage.setItem('carWash_lang', newLang);
@@ -47,14 +52,15 @@ export default function App() {
   useEffect(() => {
     localStorage.removeItem('carWash_currentUser');
     let active = true;
+    let passwordSetup=false;
     const restore = async () => {
       try {
         const identity = await loadIdentity();
-        if (active && identity) applyIdentity(identity);
+        if (active && identity && !passwordSetup) applyIdentity(identity);
       } catch (error) { console.error('Session restore failed',error.message); }
     };
-    const {data:{subscription}}=supabase.auth.onAuthStateChange((event)=>{
-      if(event==='PASSWORD_RECOVERY'||(event==='SIGNED_IN'&&new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type')==='invite')){setIsRecovery(true);setCurrentUser(null);}
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
+      if(event==='PASSWORD_RECOVERY'||(session&&initialAuthLinkType==='invite'&&!passwordSetup&&(event==='SIGNED_IN'||event==='INITIAL_SESSION'))){passwordSetup=true;setIsRecovery(true);setCurrentUser(null);const locale=session?.user?.user_metadata?.email_language;if(['ar','tr'].includes(locale))setLang(locale);}
       else if(event==='SIGNED_OUT'){setCurrentUser(null);setShops([]);}
       else if(event==='INITIAL_SESSION') setTimeout(restore,0);
     });
@@ -359,6 +365,7 @@ export default function App() {
     setShops(allowedShops);
     setCurrentUser(user);
     if (user.role === 'owner') {
+      if(['ar','tr'].includes(user.emailLanguage)){setLang(user.emailLanguage);try{localStorage.setItem('carWash_lang',user.emailLanguage);}catch{}}
       setActiveTab('dashboard');
       setDashboardDate('');
       setDashboardPeriod('day');
@@ -387,7 +394,7 @@ export default function App() {
   };
   const handleForgotPassword = async (e) => {
     e.preventDefault();
-    try{await requestReset(inputEmail.trim().toLowerCase());showToast(t.resetSent||'تم إرسال رابط استعادة كلمة المرور','success');setIsForgotPasswordView(false);}
+    try{await requestReset(inputEmail.trim().toLowerCase());showToast(lang==='tr'?'Bu e-posta kayıtlıysa sıfırlama isteği alındı. Gelen kutusunu kontrol edin.':lang==='en'?'If this email is registered, the reset request was accepted. Check your inbox.':'إذا كان البريد مسجلاً، تم قبول طلب الاستعادة. تحقق من صندوق الوارد.','success');setIsForgotPasswordView(false);}
     catch(error){showToast(error.message,'error');}
   };
   const handleRecovery = async(e)=>{

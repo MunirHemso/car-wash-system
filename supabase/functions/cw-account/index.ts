@@ -14,7 +14,23 @@ Deno.serve(async req=>{
  const {data:profile,error:profileError}=await client.from("cw_profiles").select("role,active").eq("user_id",user.id).maybeSingle();
  if(profileError||!profile?.active)return reply(403,{error:"Account not authorized"});
  let body;try{body=await req.json();}catch{return reply(400,{error:"Invalid input"});}
- const {role,email,password,shopId}=body;
+ const {role,email,password,shopId,action,emailLanguage}=body;
+ if(action==="invite-owner"){
+  if(profile.role!=="programmer")return reply(403,{error:"Only the programmer can invite the owner"});
+  const language=emailLanguage===undefined?"ar":emailLanguage;
+  if(language!=="ar"&&language!=="tr")return reply(400,{error:"Unsupported email language"});
+  const normalized=typeof email==="string"?email.trim().toLowerCase():"";
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalized)||normalized.length>254)return reply(400,{error:"Invalid owner email"});
+  const {data:existing,error:checkError}=await admin.from("cw_profiles").select("user_id").eq("role","owner").eq("active",true).limit(1);
+  if(checkError)return reply(500,{error:"Could not verify existing owner"});
+  if(existing?.length)return reply(409,{error:"This installation already has an owner account. Review existing records before inviting another owner."});
+  const invited=await admin.auth.admin.inviteUserByEmail(normalized,{redirectTo:"https://buruj-dev-car-wash.onrender.com/",data:{email_language:language}});
+  if(invited.error||!invited.data.user)return reply(409,{error:invited.error?.message||"Unable to send invitation"});
+  const assigned=await admin.from("cw_profiles").insert({user_id:invited.data.user.id,role:"owner",active:true});
+  if(assigned.error){await admin.auth.admin.deleteUser(invited.data.user.id);return reply(500,{error:"Unable to assign owner role"});}
+  return reply(200,{ok:true,email:normalized});
+ }
+
  const normalized=typeof email==="string"?email.trim().toLowerCase():"";
  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalized)||normalized.length>254||typeof password!=="string"||password.length<8||password.length>128)return reply(400,{error:"Enter a valid email and password (minimum 8 characters)"});
  if(!((profile.role==="programmer"&&role==="owner")||(profile.role==="owner"&&role==="worker")))return reply(403,{error:"Permission denied"});

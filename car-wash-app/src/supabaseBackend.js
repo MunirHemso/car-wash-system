@@ -2,6 +2,7 @@ import {createClient} from '@supabase/supabase-js';
 const url=import.meta.env.VITE_SUPABASE_URL;
 const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 if(!url||!key) throw new Error('Supabase configuration missing');
+export const initialAuthLinkType=new URLSearchParams(window.location.hash.slice(1)).get('type');
 export const supabase=createClient(url,key);
 export const db=supabase;
 const listeners=new Set();
@@ -26,7 +27,7 @@ export async function updateDoc(ref,patch){const existing=await readCollection(r
 export async function deleteDoc(ref){checked(await scoped(supabase.from(ref.table).delete(),ref).select('id').single());changed();}
 export async function login(email,password){return checked(await supabase.auth.signInWithPassword({email,password}));}
 export async function logout(){checked(await supabase.auth.signOut());}
-export async function loadIdentity(){const result=await supabase.auth.getUser();if(result.error||!result.data.user)return null;const user=result.data.user;const profile=checked(await supabase.from('cw_profiles').select('role,active').eq('user_id',user.id).maybeSingle());if(!profile?.active)return null;const shops=await readCollection(collection(db,'platformShops'));const email=user.email.toLowerCase();if(profile.role==='programmer')return{user:{email,role:'programmer',name:'المبرمج (المدير العام)'},shops};const owned=shops.filter(s=>s.ownerEmail?.toLowerCase()===email);const active=owned.find(s=>s.status==='active');if(!active)return null;return{user:{email,role:'owner',ownerName:active.owner,taxNumber:active.taxNumber,ownedShops:owned.filter(s=>!s.isProfileOnly)},shops};}
+export async function loadIdentity(){const result=await supabase.auth.getUser();if(result.error||!result.data.user)return null;const user=result.data.user;const profile=checked(await supabase.from('cw_profiles').select('role,active').eq('user_id',user.id).maybeSingle());if(!profile?.active)return null;const shops=await readCollection(collection(db,'platformShops'));const email=user.email.toLowerCase();if(profile.role==='programmer')return{user:{email,role:'programmer',name:'المبرمج (المدير العام)'},shops};const owned=shops.filter(s=>s.ownerEmail?.toLowerCase()===email);const active=owned.find(s=>s.status==='active');if(!active)return null;return{user:{email,role:'owner',emailLanguage:['ar','tr'].includes(user.user_metadata?.email_language)?user.user_metadata.email_language:null,ownerName:active.owner,taxNumber:active.taxNumber,ownedShops:owned.filter(s=>!s.isProfileOnly)},shops};}
 const AUTH_REDIRECT_URL = 'https://buruj-dev-car-wash.onrender.com/';
 export async function requestReset(email){checked(await supabase.auth.resetPasswordForEmail(email,{redirectTo:AUTH_REDIRECT_URL}));}
 export async function resendVerification(email){checked(await supabase.auth.resend({type:'signup',email,options:{emailRedirectTo:AUTH_REDIRECT_URL}}));}

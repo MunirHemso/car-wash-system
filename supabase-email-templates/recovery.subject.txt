@@ -1,0 +1,1 @@
+{{ $language := "ar" }}{{ with .Data }}{{ if eq (printf "%v" .email_language) "tr" }}{{ $language = "tr" }}{{ end }}{{ end }}{{ if eq $language "tr" }}Şifre sıfırlama | BURUJ DEV{{ else }}استعادة كلمة المرور | BURUJ DEV{{ end }}
