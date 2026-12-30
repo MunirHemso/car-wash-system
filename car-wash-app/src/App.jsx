@@ -1,3 +1,4 @@
+import ProgrammerConsole from './shop/ProgrammerConsole';
 import {createInvoiceImage,createReportImage,shareImageFile} from './shop/ShareImages';
 import {compressPhoto,WashPhoto,washText} from './shop/WashPhoto';
 import React, { useState, useEffect, useRef } from 'react';
@@ -1781,8 +1782,10 @@ export default function App() {
         </div>
       )}
 
+      {/* لوحة مبرمج مستقلة لنسخة مغسلة واحدة */}
+      {currentUser?.role === 'programmer' && <ProgrammerConsole shops={shops} lang={lang} onLogout={handleLogout} onToast={showToast}/>}
       {/* ================= 🛡️ واجهة المدير العام (السوبر أدمن - موبايل + شريط جانبي) ================= */}
-      {currentUser && currentUser.role === 'programmer' && (
+      {false && currentUser && currentUser.role === 'programmer' && (
         <div className="min-h-screen bg-slate-100 font-sans pb-10" dir={t.dir || 'rtl'}>
           {renderMobileSidebarDrawer(
             programmerMenuItems,
