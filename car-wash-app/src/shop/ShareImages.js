@@ -1,0 +1,32 @@
+// Compact bilingual invoice/report images for WhatsApp sharing.
+// Rendered on the user's device; no customer data is uploaded to an image service.
+const labelSets={
+ ar:{invoice:'فاتورة غسيل سيارة',report:'تقرير الأداء المالي والتشغيلي',invoiceNo:'رقم الفاتورة',date:'التاريخ',vehicle:'معلومات السيارة',plate:'رقم اللوحة',brand:'الماركة',service:'الخدمة',time:'وقت الدخول والخروج',payment:'طريقة الدفع',total:'إجمالي الأجرة',due:'المبلغ المستحق',done:'تم إكمال خدمة الغسيل',thanks:'شكراً لثقتكم بنا',receipts:'المقبوضات',expenses:'المصروفات',net:'صافي النقد',cash:'كاش',bank:'بنك',debt:'الديون',cars:'السيارات المغسولة',period:'الفترة',unpaid:'غير مدفوع'},
+ tr:{invoice:'Araç Yıkama Faturası',report:'Mali ve Operasyon Raporu',invoiceNo:'Fatura No',date:'Tarih',vehicle:'Araç Bilgileri',plate:'Plaka',brand:'Marka',service:'Hizmet',time:'Giriş ve çıkış saati',payment:'Ödeme yöntemi',total:'Toplam tutar',due:'Ödenecek tutar',done:'Yıkama işlemi tamamlandı',thanks:'Bizi tercih ettiğiniz için teşekkür ederiz',receipts:'Tahsilatlar',expenses:'Giderler',net:'Net nakit',cash:'Nakit',bank:'Banka',debt:'Borçlar',cars:'Yıkanan araçlar',period:'Dönem',unpaid:'Ödenmedi'},
+ en:{invoice:'Car Wash Invoice',report:'Financial and Operations Report',invoiceNo:'Invoice No.',date:'Date',vehicle:'Vehicle Information',plate:'Plate',brand:'Brand',service:'Service',time:'Start and finish',payment:'Payment method',total:'Total',due:'Amount due',done:'Wash completed',thanks:'Thank you for choosing us',receipts:'Receipts',expenses:'Expenses',net:'Net cash',cash:'Cash',bank:'Bank',debt:'Debts',cars:'Cars washed',period:'Period',unpaid:'Unpaid'}
+};
+function canvasSetup(){const canvas=document.createElement('canvas');canvas.width=900;canvas.height=1320;const c=canvas.getContext('2d');return {canvas,c};}
+function round(c,x,y,w,h,r,color){c.fillStyle=color;c.beginPath();c.roundRect(x,y,w,h,r);c.fill();}
+function txt(c,text,x,y,size=28,color='#103453',bold=true,align='right'){c.fillStyle=color;c.textAlign=align;c.textBaseline='middle';c.font=`${bold?'700':'400'} ${size}px system-ui,Arial,sans-serif`;c.fillText(String(text??'—'),x,y,780);}
+function row(c,l,v,y,rtl){const x=rtl?820:80;const opp=rtl?80:820;txt(c,l,x,y,25,'#54718b',false,rtl?'right':'left');txt(c,v,opp,y,28,'#103453',true,rtl?'left':'right');c.strokeStyle='#e5eff8';c.beginPath();c.moveTo(80,y+32);c.lineTo(820,y+32);c.stroke();}
+function header(c,title,shop,rtl){const g=c.createLinearGradient(0,0,900,300);g.addColorStop(0,'#07316c');g.addColorStop(1,'#028cbd');round(c,0,0,900,300,0,g);txt(c,'BURUJ DEV',rtl?810:90,66,40,'#fff',true,rtl?'right':'left');txt(c,'C A R  W A S H',rtl?810:90,112,19,'#b6eaf9',true,rtl?'right':'left');txt(c,title,rtl?810:90,193,39,'#fff',true,rtl?'right':'left');txt(c,shop,rtl?810:90,249,26,'#d4f2ff',false,rtl?'right':'left');}
+function footer(c,thanks,rtl){round(c,0,1200,900,120,0,'#07376c');txt(c,thanks,450,1240,25,'#fff',true,'center');txt(c,'BURUJ DEV · CAR WASH',450,1285,22,'#9ee7f7',true,'center');}
+function exportFile(canvas,name){return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(new File([blob],name,{type:'image/png'})):reject(new Error('Image creation failed')),'image/png'));}
+export async function createInvoiceImage(inv,{lang='ar',shopName='',currency='TL',service='',method='' }={}){
+ const t=labelSets[lang]||labelSets.ar,rtl=lang==='ar', {canvas,c}=canvasSetup();round(c,0,0,900,1320,0,'#eaf7ff');header(c,t.invoice,shopName||inv.shopName||'BURUJ DEV',rtl);
+ round(c,44,330,812,146,22,'#fff');txt(c,t.invoiceNo,rtl?810:90,375,24,'#527a99',false,rtl?'right':'left');txt(c,'#'+String(inv.invoiceNumber||inv.id||inv.plate||'—').slice(0,24),rtl?810:90,425,32,'#0b69b5',true,rtl?'right':'left');txt(c,String(inv.date||new Date().toISOString().slice(0,10)),rtl?90:810,388,26,'#123e60',true,rtl?'left':'right');
+ round(c,44,496,812,480,22,'#fff');txt(c,t.vehicle,rtl?810:90,544,31,'#007bb5',true,rtl?'right':'left');row(c,t.plate,inv.plate||'—',613,rtl);row(c,t.brand,inv.carModel||'—',689,rtl);row(c,t.service,service||inv.service||'—',765,rtl);row(c,t.time,`${inv.startTime||'—'} — ${inv.endTime||'—'}`,841,rtl);row(c,t.payment,method||inv.method||'—',917,rtl);
+ const debt=inv.method==='دين';round(c,44,997,812,176,22,debt?'#fff0ed':'#e3faed');txt(c,debt?t.due:t.total,rtl?810:90,1045,27,debt?'#b74739':'#117848',true,rtl?'right':'left');txt(c,`${Number(inv.price||0).toLocaleString(lang==='tr'?'tr-TR':'en-US')} ${currency}`,rtl?810:90,1114,52,debt?'#ad382c':'#086b46',true,rtl?'right':'left');footer(c,debt?t.unpaid:t.thanks,rtl);return exportFile(canvas,`BURUJ-INV-${String(inv.plate||'car').replace(/[^a-z0-9]/gi,'-')}.png`);
+}
+export async function createReportImage(data,{lang='ar',currency='TL'}={}){
+ const t=labelSets[lang]||labelSets.ar,rtl=lang==='ar',{canvas,c}=canvasSetup();round(c,0,0,900,1320,0,'#eaf7ff');header(c,t.report,data.shopName||'BURUJ DEV',rtl);
+ round(c,44,330,812,98,20,'#fff');txt(c,t.period,rtl?810:90,378,24,'#53758c',false,rtl?'right':'left');txt(c,`${data.fromD||'—'} — ${data.toD||'—'}`,rtl?90:810,378,23,'#0c4e7b',true,rtl?'left':'right');
+ const stats=[[t.receipts,data.cashTotal+data.bankTotal,'#e5f9ed'],[t.expenses,data.totalExpenses,'#fff0f3'],[t.net,data.netProfit,'#e6f4ff'],[t.cash,data.cashTotal,'#e5fbf6'],[t.bank,data.bankTotal,'#fff7e8'],[t.debt,data.debtTotal,'#f1edff']];
+ stats.forEach(([label,v,color],i)=>{const col=i%2,r=Math.floor(i/2),x=44+col*414,y=452+r*174;round(c,x,y,398,155,19,color);txt(c,label,x+368,y+45,23,'#34566d',true,'right');txt(c,`${Number(v||0).toLocaleString(lang==='tr'?'tr-TR':'en-US')} ${currency}`,x+368,y+105,36,'#0b4168',true,'right');});
+ round(c,44,1000,812,160,20,'#fff');txt(c,t.cars,rtl?810:90,1050,28,'#456781',true,rtl?'right':'left');txt(c,data.totalWashes||0,rtl?810:90,1110,43,'#047bb2',true,rtl?'right':'left');footer(c,t.report,rtl);return exportFile(canvas,'BURUJ-REPORT.png');
+}
+export async function shareImageFile(file,message,phone=''){
+ if(navigator.canShare?.({files:[file]})&&navigator.share){try{await navigator.share({files:[file],title:'BURUJ DEV',text:message});return 'shared';}catch(e){if(e.name==='AbortError')return 'cancelled';}}
+ const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ const clean=String(phone||'').replace(/\D/g,'');window.open(`https://api.whatsapp.com/send?${clean.length>=10?'phone='+clean+'&':''}text=${encodeURIComponent(message)}`,'_blank');return 'downloaded';
+}
