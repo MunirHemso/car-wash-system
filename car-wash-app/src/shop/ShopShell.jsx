@@ -1,13 +1,13 @@
 import {useState, useEffect, useRef} from 'react';
 import {
-  House, CarFront, List, Layers, UsersRound, Coins, ShoppingBag, ChartColumn,
+  House, CarFront, Coins, ShoppingBag, ChartColumn,
   Settings, Bell, UserRound, Menu, X, Moon, Sun, LogOut, Globe, Wallet, ChevronDown
 } from 'lucide-react';
 import logo from './assets/buruj.svg';
 import {labels} from './labels';
 
 const sections = {
-  dashboard:House, washes:CarFront, activity:List, services:Layers, customers:UsersRound,
+  dashboard:House, washes:CarFront,
   debts:Coins, expenses:ShoppingBag, accounting:Wallet, reports:ChartColumn, profile:Settings
 };
 const quick = ['dashboard','washes','expenses','debts'];

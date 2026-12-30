@@ -2234,13 +2234,11 @@ export default function App() {
       {currentUser?.role === 'owner' && (
         <ShopShell user={currentUser} lang={lang} t={t} tab={activeTab}
           navigate={navigate} notices={(announcements[selectedShopId] || []).length}>
-          {['dashboard','activity','services','customers'].includes(activeTab) && (
-            <Dashboard tab={activeTab} lang={lang} t={t} data={shopData}
+          {activeTab==='dashboard' && (
+            <Dashboard key={dashboardDate+dashboardPeriod} lang={lang} t={t} data={shopData}
               period={dashboardPeriod} changePeriod={setDashboardPeriod}
               anchor={dashboardDate} setAnchor={setDashboardDate}
-              navigate={navigate} translateService={translateServiceType} translatePayment={translatePaymentMethod}
-              invoice={setSelectedInvoice} edit={tx => { handleStartEditTransaction(tx); navigate('washes'); }}
-              share={handleShareWhatsApp} remove={handleDeleteTransactionByOwner}/>
+              navigate={navigate} translateService={translateServiceType}/>
           )}
           {activeTab === 'alerts' && (
                 <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3">
@@ -2736,6 +2734,7 @@ export default function App() {
                             <button onClick={() => handleShareWhatsApp(tx)} className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer">
                               <Share2 size={13} />
                             </button>
+                            <button disabled={busyWash||!!editingTxId||!!checkout} onClick={()=>handleDeleteTransactionByOwner(tx.shopId,tx.id)} aria-label={t.delete || 'Delete'} className="px-2 py-1.5 rounded-xl bg-red-50 text-red-700"><Trash2 size={14}/></button>
                           </div>
                         </div>
                       ))}
