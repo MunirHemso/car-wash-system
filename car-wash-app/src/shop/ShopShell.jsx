@@ -44,7 +44,7 @@ export function ShopShell({user, lang, t, tab, navigate, notices, logout, childr
     const Icon = sections[key];
     return <button key={key} type="button" onClick={() => go(key)} aria-current={key===tab?'page':undefined}>
       <Icon aria-hidden="true" strokeWidth={2.05} fill={key==='dashboard' && tab===key?'currentColor':'none'}/>
-      <span>{key==='accounting'?(lang==='ar'?'كشف الحسابات والتقارير':lang==='tr'?'Hesap ve Raporlar':'Statements & Reports'):l[key]}</span>
+      <span>{key==='accounting'?(lang==='ar'?'كشف حسابات':lang==='tr'?'Hesap ve Raporlar':'Statements & Reports'):l[key]}</span>
     </button>;
   }
   const menu = <>
@@ -87,7 +87,7 @@ export function ShopShell({user, lang, t, tab, navigate, notices, logout, childr
       </div>
     </header>
     <main className={tab==='dashboard'?'cw-main':'cw-main cw-page'} key={tab}>
-      {tab!=='dashboard' && <h1 className="cw-title"><Active/>{tab==='accounting'?(lang==='ar'?'كشف الحسابات والتقارير':lang==='tr'?'Hesap ve Raporlar':'Statements & Reports'):l[tab]}</h1>}
+      {tab!=='dashboard' && <h1 className="cw-title"><Active/>{tab==='accounting'?(lang==='ar'?'كشف حسابات':lang==='tr'?'Hesap ve Raporlar':'Statements & Reports'):l[tab]}</h1>}
       {children}
     </main>
     <nav className="cw-quick" aria-label={l.menu}>{quick.map(link)}</nav>
