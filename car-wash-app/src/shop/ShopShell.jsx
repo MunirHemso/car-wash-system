@@ -12,7 +12,7 @@ const sections = {
 };
 const quick = ['dashboard','washes','expenses','debts'];
 
-export function ShopShell({user, lang, t, tab, navigate, notices, children}) {
+export function ShopShell({user, lang, t, tab, navigate, notices, logout, children}) {
   const l = labels[lang] || labels.ar;
   const drawer = useRef(null);
   const [night, setNight] = useState(() => {
@@ -53,6 +53,7 @@ export function ShopShell({user, lang, t, tab, navigate, notices, children}) {
       <strong>BURUJ DEV</strong><small>CAR WASH</small>
     </button>
     <nav className="cw-links" aria-label={l.menu}>{Object.keys(sections).map(link)}</nav>
+    <button type="button" className="cw-logout-side" onClick={logout} title={t.logout}><LogOut aria-hidden="true"/><span>{t.logout}</span></button>
     <div className="cw-end" aria-hidden="true"><img src={logo} alt=""/><i/><i/><i/></div>
   </>;
   const Active = sections[tab] || Bell;
@@ -72,6 +73,7 @@ export function ShopShell({user, lang, t, tab, navigate, notices, children}) {
         <i/>{online?l.online+' · '+l.connected:l.offline}
       </div>
       <div className="cw-user-tools">
+        <button type="button" className="cw-icon cw-logout-mobile" aria-label={t.logout} title={t.logout} onClick={logout}><LogOut/></button>
         <button className="cw-user" onClick={() => go('profile')} aria-label={l.profile}>
           <span><strong>{user.ownerName || user.email}</strong><small>{t.ownerSubtitle}</small></span>
           <span className="cw-icon"><UserRound/></span>
