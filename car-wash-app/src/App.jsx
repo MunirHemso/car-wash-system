@@ -1,3 +1,4 @@
+import {createInvoiceImage,createReportImage,shareImageFile} from './shop/ShareImages';
 import {compressPhoto,WashPhoto,washText} from './shop/WashPhoto';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
@@ -810,42 +811,20 @@ export default function App() {
     }
   };
 
-  const handleShareWhatsApp = (inv) => {
-    if (!inv) return;
-    const shopName = inv.shopName || 'مغسلة السيارات';
-    const plate = inv.plate || '-';
-    const vehicle = `${translateVehicleCategory(inv.vehicleCategory)} ${inv.carModel ? `(${inv.carModel})` : ''}`.trim();
-    const service = translateServiceType(inv.service) || '-';
-    const price = `${inv.price || 0} ${t.currency || 'ليرة'}`;
-    const method = translatePaymentMethod(inv.method) || '-';
-    const timing = `${inv.startTime || '-'} ➔ ${inv.endTime || '-'}`;
-    const notes = inv.notes ? `\n📝 *ملاحظات:* ${inv.notes}` : '';
-
-    const message = 
-      `🧾 *${t.officialInvoiceBadge || 'فاتورة رسمية'} - ${shopName}*\n` +
-      `━━━━━━━━━━━━━━━━━━━━\n` +
-      `🚗 *${t.vehicleCatLabel || 'المركبة:'}* ${vehicle}\n` +
-      `🔢 *${t.plateNumber || 'اللوحة:'}* ${plate}\n` +
-      `✨ *${t.serviceNameLabel || 'الخدمة:'}* ${service}\n` +
-      `⏱️ *${t.startTimePlaceholder || 'البداية'}/${t.endTimePlaceholder || 'النهاية'}:* ${timing}\n` +
-      `💳 *${t.paymentMethod || 'طريقة الدفع:'}* ${method}\n` +
-      `💰 *${t.totalInvoiceAmount || 'الإجمالي:'}* ${price}` +
-      `${notes}\n` +
-      `━━━━━━━━━━━━━━━━━━━━\n` +
-      `🙏 *شكراً لتعاملكم معنا!*`;
-
-    const encoded = encodeURIComponent(message);
-    let phoneParam = '';
-    const rawTargetPhone = inv.phone || inv.debtorPhone;
-    if (rawTargetPhone) {
-      const cleanDigits = String(rawTargetPhone).replace(/\D/g, '');
-      if (cleanDigits.length >= 10) {
-        phoneParam = `phone=${cleanDigits}&`;
-      }
-    }
-
-    const whatsappUrl = `https://api.whatsapp.com/send?${phoneParam}text=${encoded}`;
-    window.open(whatsappUrl, '_blank');
+  const handleShareWhatsApp = async (inv) => {
+    if(!inv)return;
+    const tr=lang==='tr',en=lang==='en';
+    const payment=translatePaymentMethod(inv.method);
+    const message=[tr?'ARAÇ YIKAMA FATURASI':en?'CAR WASH INVOICE':'فاتورة غسيل سيارة',
+      inv.shopName||shopName||'BURUJ DEV',`${tr?'Plaka':en?'Plate':'اللوحة'}: ${inv.plate||'—'}`,
+      `${tr?'Hizmet':en?'Service':'الخدمة'}: ${translateServiceType(inv.service)||'—'}`,
+      `${tr?'Tutar':en?'Amount':'المبلغ'}: ${inv.price||0} ${t.currency||'TL'}`,
+      `${tr?'Ödeme':en?'Payment':'الدفع'}: ${payment}`].join('\\n');
+    try {
+      const image=await createInvoiceImage(inv,{lang,shopName:inv.shopName||shopName,currency:t.currency||'TL',service:translateServiceType(inv.service),method:payment});
+      const outcome=await shareImageFile(image,message,inv.phone||inv.debtorPhone);
+      if(outcome==='downloaded')showToast(tr?'Görsel indirildi. WhatsApp sohbetine ekleyin.':en?'Image downloaded. Attach it in WhatsApp.':'تم تنزيل صورة الفاتورة. أرفقها في محادثة واتساب.','success');
+    }catch(err){showToast(tr?'Fatura görseli oluşturulamadı':en?'Unable to create invoice image':'تعذر إنشاء صورة الفاتورة','error');}
   };
 
   const handleDeleteTransactionByOwner = (shopId, txId) => {
@@ -1290,23 +1269,14 @@ export default function App() {
     showToast('جاري تحضير وطباعة التقرير الشامل...', 'success');
   };
 
-  const handleShareReportWhatsApp = () => {
-    const data = getOwnerReportData();
-    const message = 
-      `📊 *تقرير الأداء المالي والتشغيلي - ${data.shopName}*\n` +
-      `📅 *الفترة:* من ${data.fromD || 'البداية'} إلى ${data.toD}\n` +
-      `━━━━━━━━━━━━━━━━━━━━\n` +
-      `💰 *إجمالي المبيعات:* ${data.totalRevenue} ${t.currency || 'ليرة'}\n` +
-      `💸 *إجمالي المصروفات والأجور:* ${data.totalExpenses} ${t.currency || 'ليرة'}\n` +
-      `📈 *صافي الأرباح:* ${data.netProfit} ${t.currency || 'ليرة'}\n` +
-      `🚗 *المركبات المغسولة:* ${data.totalWashes} (سيارات: ${data.totalCarsCount} | مواتير: ${data.totalBikesCount})\n` +
-      `━━━━━━━━━━━━━━━━━━━━\n` +
-      `💵 *كاش:* ${data.cashTotal} ${t.currency || 'ليرة'} | 💳 *بنك:* ${data.bankTotal} ${t.currency || 'ليرة'}\n` +
-      `🙏 *نظام إدارة مغاسل السيارات السحابي*`;
-
-    const encoded = encodeURIComponent(message);
-    const whatsappUrl = `https://api.whatsapp.com/send?text=${encoded}`;
-    window.open(whatsappUrl, '_blank');
+  const handleShareReportWhatsApp = async () => {
+    const data=getOwnerReportData();
+    const message=(lang==='tr'?'Mali ve Operasyon Raporu':lang==='en'?'Financial and Operations Report':'تقرير الأداء المالي والتشغيلي')+' - '+data.shopName;
+    try {
+      const image=await createReportImage(data,{lang,currency:t.currency||'TL'});
+      const outcome=await shareImageFile(image,message);
+      if(outcome==='downloaded')showToast(lang==='tr'?'Rapor görseli indirildi. WhatsApp sohbetine ekleyin.':lang==='en'?'Report downloaded. Attach it in WhatsApp.':'تم تنزيل صورة التقرير. أرفقها في محادثة واتساب.','success');
+    }catch(err){showToast(lang==='tr'?'Rapor görseli oluşturulamadı':lang==='en'?'Could not generate report image':'تعذر إنشاء صورة التقرير','error');}
   };
 
   // تجميع بيانات العملاء للمبرمج مع حساب إجمالي إيرادات الاشتراكات المحققة في المنصة
