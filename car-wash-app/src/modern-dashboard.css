@@ -392,3 +392,23 @@ body:has(.cw-drawer[open]){overflow:hidden}
 @media(prefers-reduced-motion:reduce){
   .cw-app *{animation:none!important;transition:none!important}
 }
+
+/* Accessible sign-out at every screen size. */
+.cw-logout-side{
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  width:100%;min-height:44px;margin-top:auto;border:1px solid #f4cdd5;
+  border-radius:13px;background:#fff0f3;color:#ad2444;font-weight:800;
+  cursor:pointer;flex-shrink:0;
+}
+.cw-logout-side svg{width:20px;height:20px}
+.cw-logout-side:hover{background:#ffe0e8}
+.cw-side .cw-end,.cw-drawer .cw-end{margin-top:0;height:clamp(68px,7vw,115px)}
+.cw-logout-mobile{display:none!important}
+@media(max-width:959px){
+  .cw-logout-mobile{display:grid!important;color:#b51f43!important;background:#fff0f3!important;border-color:#f5d2db!important}
+  .cw-logout-mobile:hover{background:#ffe0e8!important}
+}
+@media(max-width:380px){
+  .cw-logout-mobile{width:36px!important;height:36px!important}
+  .cw-logout-mobile svg{width:18px;height:18px}
+}
