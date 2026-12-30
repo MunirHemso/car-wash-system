@@ -90,6 +90,7 @@ export async function readBrand(image,brands,signal,suggest=()=>{}){
   ctx.imageSmoothingQuality='high';
   ctx.drawImage(image,(size-w)/2,(size-h)/2,w,h);
   if(brands.includes('BMW') && hasBmwRoundel(ctx))return 'BMW';
+  if(brands.includes('Mercedes-Benz') && hasStar(image))return 'Mercedes-Benz';
   templates??=references();
   const scores=new Map();
   for(const x of [-8,-4,0,4,8])for(const y of [-8,-4,0,4,8]){
@@ -131,4 +132,59 @@ export async function readBrand(image,brands,signal,suggest=()=>{}){
   }
   suggest(choices.slice(0,3));
   return '';
+}
+
+// Locate small badges away from the centre. Check both polarities of the
+// outer ring, all three spokes and the empty sectors between them.
+function hasStar(image){
+  const c=document.createElement('canvas');
+  const scale=Math.min(1,400/Math.max(image.width,image.height));
+  const w=c.width=Math.round(image.width*scale),h=c.height=Math.round(image.height*scale);
+  if(Math.min(w,h)<26)return false;
+  const ctx=c.getContext('2d');
+  ctx.drawImage(image,0,0,w,h);
+  const rgba=ctx.getImageData(0,0,w,h).data;
+  const gray=new Uint8Array(w*h);
+  for(let i=0;i<gray.length;i++)gray[i]=(rgba[4*i]+2*rgba[4*i+1]+rgba[4*i+2])/4;
+  const seen=new Uint8Array(w*h),queue=new Int32Array(w*h);
+  for(const polarity of [1,-1])for(const threshold of [65,105,145,185]){
+    seen.fill(0);
+    for(let i=0;i<gray.length;i++){
+      if(seen[i]||polarity*(gray[i]-threshold)>0)continue;
+      let left=w,right=0,top=h,bottom=0,len=1;
+      queue[0]=i;seen[i]=1;
+      for(let j=0;j<len;j++){
+        const p=queue[j],x=p%w,y=Math.floor(p/w);
+        left=Math.min(x,left);right=Math.max(x,right);top=Math.min(top,y);bottom=Math.max(bottom,y);
+        for(const n of [p-1,p+1,p-w,p+w]){
+          if(n<0||n>=gray.length||seen[n]||polarity*(gray[n]-threshold)>0)continue;
+          seen[n]=1;queue[len++]=n;
+        }
+      }
+      const dx=right-left,dy=bottom-top;
+      if(dx<25||dy<25||dx/dy<.76||dx/dy>1.28||len<dx*1.6||len>dx*dy*.49)continue;
+      const sample=(a,r)=>gray[Math.round((top+bottom+dy*r*Math.sin(a))/2)*w+Math.round((left+right+dx*r*Math.cos(a))/2)];
+      let ring=0;
+      for(let i=0;i<48;i++){
+        const a=i*Math.PI/24;
+        if([.89,.94,.98].some(r=>polarity*(sample(a,r)-threshold)<=0))ring++;
+      }
+      if(ring<39)continue;
+      for(let turn=-.25;turn<=.26;turn+=.05){
+        let count=0;
+        for(let arm=0;arm<3;arm++){
+          const a=turn-Math.PI/2+arm*2*Math.PI/3;
+          let hits=0;
+          for(const r of [.25,.36,.46,.56,.66,.76,.82]){
+            const peak=Math.min(...[-.08,0,.08].map(offset=>polarity*sample(a+offset,r)));
+            const base=Math.min(...[-.92,.92,-.54,.54].map(offset=>polarity*sample(a+offset,r)));
+            if(base-peak>39 && base>polarity*threshold && peak<=polarity*threshold+15)hits++;
+          }
+          if(hits>=5)count++;
+        }
+        if(count===3)return true;
+      }
+    }
+  }
+  return false;
 }

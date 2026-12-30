@@ -117,7 +117,12 @@ export default function PlateField({lang,label,value,onChange,bike,busy,setBusy,
     try {
         const image = await snapshot(source);
         if(job.signal.aborted)return;
-        const preview=image.toDataURL('image/jpeg',.88);
+        const thumb=document.createElement('canvas');
+        const ratio=Math.min(1,480/Math.max(image.width,image.height));
+        thumb.width=Math.max(1,Math.round(image.width*ratio));
+        thumb.height=Math.max(1,Math.round(image.height*ratio));
+        thumb.getContext('2d').drawImage(image,0,0,thumb.width,thumb.height);
+        const preview=thumb.toDataURL('image/jpeg',.56);
         if(preview==='data:,')throw Error('Empty capture');
         setPhoto({image,preview});
         captured=true;

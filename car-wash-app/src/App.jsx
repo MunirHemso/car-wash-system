@@ -1,3 +1,4 @@
+import {compressPhoto,WashPhoto,washText} from './shop/WashPhoto';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   Car, Shield, Users, Building, Plus, Printer, Camera, Phone, MapPin, Tag, 
@@ -6,7 +7,7 @@ import {
   LogOut, CheckCircle, UsersRound, Globe, ChevronDown, Menu, X, Share2, Search, Calendar, Lock, KeyRound, Check, Banknote,
   BarChart3, TrendingUp, PieChart
 } from 'lucide-react';
-import {supabase, db, collection, doc, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, login, logout, loadIdentity, requestReset, resendVerification, provisionAccount} from './supabaseBackend';
+import {changed,supabase, db, collection, doc, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, login, logout, loadIdentity, requestReset, resendVerification, provisionAccount} from './supabaseBackend';
 import { translations } from './translations';
 import {ShopShell, Preferences} from './shop/ShopShell';
 import {Dashboard} from './shop/Dashboard';
@@ -287,12 +288,12 @@ export default function App() {
   const [serviceType, setServiceType] = useState(''); // سيبناها تبدأ فارغة ليختار العامل بدقة
   const [customServiceName, setCustomServiceName] = useState(''); // لخيار "أخرى"
   const [price, setPrice] = useState('');
-  const [payMethod, setPayMethod] = useState('كاش');
+  const [payMethod, setPayMethod] = useState('');
   const [debtorName, setDebtorName] = useState('');
   const [debtorPhone, setDebtorPhone] = useState('');
   const [txNotes, setTxNotes] = useState('');
-  const [startTime, setStartTime] = useState('10:00');
-  const [endTime, setEndTime] = useState('10:45');
+  const [startTime, setStartTime] = useState('');
+  const [endTime, setEndTime] = useState('');
   const [beforePhoto, setBeforePhoto] = useState(null);
   const [afterPhoto, setAfterPhoto] = useState(null);
   const [editingTxId, setEditingTxId] = useState(null);
@@ -317,6 +318,29 @@ export default function App() {
   const currentShop = allOwnerRecords.find(s => !s.isProfileOnly && s.status === 'active')
     ?? allOwnerRecords.find(s => s.status === 'active');
   const selectedShopId = currentShop?.id;
+  const [queue,setQueue]=useState([]);
+  const [checkout,setCheckout]=useState(null);
+  const [saving,setSaving]=useState(false);
+  const [processing,setProcessing]=useState(false);
+  const [formKey,setFormKey]=useState(0);
+  const wash=washText[lang]||washText.ar;
+  const busyWash=saving||processing||scanning;
+  const intake=!editingTxId&&!checkout;
+  function clearPayment(){
+    setCheckout(null);setPrice('');setPayMethod('');setAfterPhoto(null);
+    setDebtorName('');setDebtorPhone('');setTxNotes('');
+  }
+  function clearIntake(){
+    setEditingTxId(null);setPlateNumber('');setCarModel('');setServiceType('');
+    setCustomServiceName('');setBeforePhoto(null);setFormKey(k=>k+1);
+  }
+  useEffect(()=>{
+    setQueue([]);clearPayment();clearIntake();
+    if(!selectedShopId)return;
+    return onSnapshot(collection(db,'shops',selectedShopId,'washing'),snap=>{
+      setQueue(snap.docs.map(d=>d.data()).sort((a,b)=>String(a.startedAt).localeCompare(String(b.startedAt))));
+    });
+  },[selectedShopId]);
   const shopName = currentShop?.name || currentShop?.owner || t.ownerDashboard;
 
   const handleRefreshData = () => {
@@ -695,41 +719,15 @@ export default function App() {
     }
   };
 
-  const handleImageUpload = (e, type) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const img = new Image();
-      img.onload = () => {
-        try {
-          const canvas = document.createElement('canvas');
-          let width = img.width;
-          let height = img.height;
-          const MAX = 300;
-
-          if (width > height) {
-            if (width > MAX) { height = Math.round((height * MAX) / width); width = MAX; }
-          } else {
-            if (height > MAX) { width = Math.round((width * MAX) / height); height = MAX; }
-          }
-
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
-          const compressed = canvas.toDataURL('image/jpeg', 0.5);
-
-          if (type === 'before') setBeforePhoto(compressed);
-          if (type === 'after') setAfterPhoto(compressed);
-        } catch (err) {
-          showToast(t.imageProcessError || 'خطأ أثناء معالجة الصورة', 'error');
-        }
-      };
-      img.src = event.target.result;
-    };
-    reader.readAsDataURL(file);
+  const handleImageUpload = async (e,type) => {
+    const file=e.target.files?.[0];
+    e.target.value='';
+    if(!file || busyWash)return;
+    const assign=type==='before'?setBeforePhoto:setAfterPhoto;
+    setProcessing(true);assign(null);
+    try{assign(await compressPhoto(file));}
+    catch{showToast(t.imageProcessError||wash[8],'error');}
+    finally{setProcessing(false);}
   };
 
   const handlePrintInvoice = (inv) => {
@@ -864,7 +862,7 @@ export default function App() {
   };
 
   const handleStartEditTransaction = (tItem) => {
-    setEditingTxId(tItem.id);
+    clearPayment();setEditingTxId(tItem.id);
     setVehicleCategory(tItem.vehicleCategory || 'سيارة');
     setCarModel(tItem.carModel || '');
     setPlateNumber(tItem.plate);
@@ -884,38 +882,41 @@ export default function App() {
 
   const handleAddTransaction = async (e) => {
     e.preventDefault();
-    if (scanning) return;
-    if (!plateNumber || !price || !currentUser) return showToast(t.fillPlatePriceError || 'يرجى إدخال اللوحة والسعر', 'error');
-    const shopId = selectedShopId;
-    if (!shopId) return showToast(ui.notAvailable, 'error');
-
-    if (debtorPhone && !validateTurkishPhone(debtorPhone)) {
-      showToast(t.invalidPhoneError || 'رقم الهاتف يجب أن يكون 11 رقماً بالضبط', 'error');
-      return;
-    }
-
-    const finalServiceType = serviceType === t.servicesList.at(-1) ? (customServiceName.trim() || 'أخرى') : serviceType;
-
-    try {
-      const todayDateStr = localDay();
-      if (editingTxId) {
-        await updateDoc(doc(db, "shops", String(shopId), "transactions", String(editingTxId)), {
-          vehicleCategory, carModel: vehicleCategory === 'سيارة' ? carModel : 'دراجة نارية', plate: plateNumber.trim().toUpperCase(), service: finalServiceType, price: Number(price), paid: payMethod === 'دين' ? 0 : Number(price), method: payMethod, notes: txNotes, startTime, endTime, beforePhoto, afterPhoto
-        });
-        setEditingTxId(null);
-        showToast(t.txUpdatedSuccess || 'تم تحديث العملية بنجاح', 'success');
-      } else {
-        const p_wash={vehicleCategory,carModel:vehicleCategory==='سيارة'?carModel:'دراجة نارية',plate:plateNumber.trim().toUpperCase(),service:finalServiceType,price:Number(price),paid:payMethod==='دين'?0:Number(price),method:payMethod,notes:txNotes,startTime,endTime,date:todayDateStr,recordedAt:new Date().toTimeString().slice(0,8),beforePhoto,afterPhoto};
-        const p_debt=payMethod==='دين'?{debtorName:debtorName.trim()||plateNumber.trim().toUpperCase(),phone:debtorPhone.trim(),service:finalServiceType,amount:Number(price),date:todayDateStr,addedBy:currentUser.ownerName || ui.washes}:null;
-        const {error}=await supabase.rpc('cw_add_wash',{p_shop:String(shopId),p_wash,p_debt});
-        if(error)throw error;
-        if(p_debt){setDebtorName('');setDebtorPhone('');}
-        showToast(t.txAddedSuccess || 'تم حفظ العملية بنجاح', 'success');
+    if(busyWash || !selectedShopId || !currentUser)return;
+    const shop=String(selectedShopId);
+    const now=new Date(),date=localDay(now),clock=now.toTimeString().slice(0,8);
+    const service=serviceType===t.servicesList.at(-1)?customServiceName.trim():serviceType;
+    const vehicle={vehicleCategory,carModel:vehicleCategory==='سيارة'?carModel:'دراجة نارية',
+      plate:plateNumber.trim().toUpperCase(),service,beforePhoto};
+    if(!checkout && (!vehicle.plate || !vehicle.carModel || !service))return showToast(wash[13],'error');
+    if((intake&&!beforePhoto)||(checkout&&!afterPhoto))return showToast(wash[8],'error');
+    if(!intake && (!payMethod || !(Number(price)>0) || !Number.isFinite(Number(price))))return showToast(!payMethod?wash[9]:t.fillPlatePriceError,'error');
+    if(checkout && payMethod==='دين' && (!debtorName.trim() || (debtorPhone&&!validateTurkishPhone(debtorPhone))))return showToast(!debtorName.trim()?t.debtorFullName:t.invalidPhoneError,'error');
+    setSaving(true);
+    try{
+      if(intake){
+        await addDoc(collection(db,'shops',shop,'washing'),{...vehicle,startDate:date,startTime:clock,startedAt:now.toISOString()});
+        showToast(wash[12],'success');
+      }else{
+        const payment={price:Number(price),method:payMethod,notes:txNotes,afterPhoto};
+        if(checkout){
+          const p_debt=payMethod==='دين'?{debtorName:debtorName.trim(),phone:debtorPhone.trim(),addedBy:currentUser.ownerName||ui.washes}:null;
+          const {error}=await supabase.rpc('cw_finish_wash',{p_shop:shop,p_id:checkout.id,p_finish:{...payment,date,endTime:clock},p_debt});
+          if(error)throw error;
+          setQueue(q=>q.filter(item=>item.id!==checkout.id));changed();
+          setSelectedDateFilter(date);setWorkerSearchPlate('');
+        }else{
+          await updateDoc(doc(db,'shops',shop,'transactions',editingTxId),{
+            ...vehicle,...payment,paid:payMethod==='دين'?0:Number(price),startTime,endTime});
+        }
+        showToast(checkout?t.txAddedSuccess:t.txUpdatedSuccess,'success');
       }
-      if (!editingTxId) setSelectedDateFilter(todayDateStr);
-      setWorkerSearchPlate('');
-      setPlateNumber(''); setCarModel(''); setPrice(''); setTxNotes(''); setBeforePhoto(null); setAfterPhoto(null); setCustomServiceName('');
-    } catch (e) { showToast((t.saveError || 'خطأ: ') + e.message, 'error'); }
+      if(!checkout)clearIntake();
+      clearPayment();
+    }catch(err){
+      if(err.message==='WASH_CLOSED'){clearPayment();changed();}
+      showToast(err.code==='23505'?wash[10]:err.message==='WASH_CLOSED'?wash[11]:(t.saveError||'')+err.message,'error');
+    }finally{setSaving(false);}
   };
 
   const handleAddExpense = async (e) => {
@@ -1329,7 +1330,7 @@ export default function App() {
   const renderToastComponent = () => {
     if (!toast) return null;
     return (
-      <div className="fixed bottom-5 inset-x-4 z-50 max-w-sm mx-auto animate-in fade-in slide-in-from-bottom-4 duration-200">
+      <div style={{pointerEvents:"none"}} className="fixed bottom-5 inset-x-4 z-50 max-w-sm mx-auto animate-in fade-in slide-in-from-bottom-4 duration-200">
         <div className={`flex items-center gap-3 px-4 py-3.5 rounded-2xl shadow-2xl border text-xs sm:text-sm font-bold ${
           toast.type === 'error'
             ? 'bg-red-950/95 text-red-100 border-red-800 shadow-red-950/30'
@@ -1337,7 +1338,7 @@ export default function App() {
         }`}>
           {toast.type === 'error' ? <AlertTriangle size={18} className="text-red-400 shrink-0" /> : <CheckCircle size={18} className="text-emerald-400 shrink-0" />}
           <span className="flex-1">{toast.message}</span>
-          <button onClick={() => setToast(null)} className="text-slate-400 hover:text-white cursor-pointer">
+          <button style={{pointerEvents:"auto"}} onClick={() => setToast(null)} className="text-slate-400 hover:text-white cursor-pointer">
             <X size={15} />
           </button>
         </div>
@@ -2564,11 +2565,32 @@ export default function App() {
 
             {activeTab === 'washes' && (
               <div className="cw-split">
+                <div className="space-y-3 min-w-0">
+                {intake && queue.length>0 && <section className="bg-white p-4 rounded-3xl border border-slate-200 space-y-3">
+                  <h3 className="font-black text-sm text-blue-700">{wash[2]} · {queue.length}</h3>
+                  <div className="space-y-2 max-h-64 overflow-auto">
+                  {queue.map(item=><button key={item.id} type="button" disabled={busyWash}
+                    onClick={()=>{clearPayment();setCheckout(item);window.scrollTo({top:0,behavior:'smooth'});}}
+                    className="flex items-center gap-2 w-full rounded-2xl p-2 bg-blue-50 text-xs text-start">
+                    <img alt={t.beforeWashPhoto} className="w-12 h-12 object-cover rounded-xl" src={item.beforePhoto}/>
+                    <span className="flex-1 min-w-0 break-words"><b dir="ltr">{item.plate}</b> · {item.carModel}<br/>{translateServiceType(item.service)}<br/><span dir="ltr">{item.startDate} {item.startTime}</span></span>
+                    <strong className="text-blue-700">{wash[3]}</strong>
+                  </button>)}
+                  </div>
+                </section>}
                 <form onSubmit={handleAddTransaction} className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3.5">
                   <h3 className="font-black text-sm text-slate-900">
-                    {editingTxId ? t.editVehicleInfo : t.registerNewWash}
+                    {editingTxId ? t.editVehicleInfo : checkout?wash[3]:wash[0]}
                   </h3>
 
+                  <fieldset disabled={saving||processing} className="min-w-0 space-y-3">
+                  {checkout ? <>
+                    <div className="flex gap-3 items-center text-sm rounded-2xl bg-blue-50 p-3">
+                      <img alt={t.beforeWashPhoto} src={checkout.beforePhoto} className="w-20 h-20 object-contain rounded-xl"/>
+                      <div><b dir="ltr">{checkout.plate}</b> · {checkout.carModel}<br/>{translateServiceType(checkout.service)}<br/><span dir="ltr">{checkout.startDate} {checkout.startTime}</span></div>
+                    </div>
+                    <WashPhoto label={t.afterWashPhoto} value={afterPhoto} disabled={busyWash} onPhoto={e=>handleImageUpload(e,'after')}/>
+                  </> : <>
                   <div className="grid grid-cols-2 gap-2">
                     <button type="button" onClick={() => setVehicleCategory('سيارة')} className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer border ${vehicleCategory === 'سيارة' ? 'bg-blue-600 text-white border-blue-600' : 'bg-slate-50 text-slate-700 border-slate-200'}`}>
                       <Car size={15} /> {t.car}
@@ -2578,7 +2600,7 @@ export default function App() {
                     </button>
                   </div>
 
-                  <PlateField key={[vehicleCategory,editingTxId].join('-')} lang={lang} label={t.plateNumber}
+                  <PlateField key={[vehicleCategory,editingTxId,formKey].join('-')} lang={lang} label={t.plateNumber}
                     value={plateNumber} onChange={setPlateNumber} bike={vehicleCategory !== 'سيارة'}
                     brands={carBrandsLibrary} brand={carModel} brandLabel={t.selectCarModel} setBrand={setCarModel}
                     busy={scanning} setBusy={setScanning}/>
@@ -2613,7 +2635,10 @@ export default function App() {
                     )}
                   </div>
 
-                  <input type="number" placeholder={t.enterPricePlaceholder} value={price} onChange={e => setPrice(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 font-bold" required />
+                  {intake && <WashPhoto label={t.beforeWashPhoto} value={beforePhoto} disabled={busyWash} onPhoto={e=>handleImageUpload(e,'before')}/>}
+                  </>}
+                  {!intake && <>
+                  <input type="number" min="0.01" step="0.01" inputMode="decimal" placeholder={t.enterPricePlaceholder} value={price} onChange={e => setPrice(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 font-bold" required />
 
                   <div className="grid grid-cols-3 gap-2">
                     {[
@@ -2627,14 +2652,14 @@ export default function App() {
                     ))}
                   </div>
 
-                  {payMethod === 'دين' && (
+                  {checkout && payMethod === 'دين' && (
                     <div className="space-y-2 p-3 rounded-2xl bg-amber-50 border border-amber-200">
                       <input type="text" placeholder={t.debtorFullName} value={debtorName} onChange={e => setDebtorName(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-amber-300 text-xs bg-white" required />
                       <input type="text" placeholder={t.phoneLabel + ' (11 رقم)'} value={debtorPhone} onChange={e => handlePhoneInputChange(e, setDebtorPhone)} maxLength={11} className="w-full px-3 py-2 rounded-xl border border-amber-300 text-xs bg-white" />
                     </div>
                   )}
 
-                  <details className="wash-extras space-y-3">
+                  {editingTxId && <details className="wash-extras space-y-3">
                     <summary>{detailsLabel(lang)}</summary>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
@@ -2660,14 +2685,19 @@ export default function App() {
                     </label>
                   </div>
 
+                  </details>}
                   <input type="text" placeholder={t.notesPlaceholder} value={txNotes} onChange={e => setTxNotes(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50" />
 
-                  </details>
-                  <button type="submit" disabled={scanning} className="w-full py-3.5 rounded-2xl bg-blue-600 text-white text-xs font-bold cursor-pointer shadow-lg shadow-blue-600/20 disabled:opacity-50">
-                    {editingTxId ? t.updateInfo : t.saveOrderAndRefresh}
+                  </>}
+                  {!editingTxId && <p className="text-xs text-slate-500">{checkout?wash[7]:wash[6]}</p>}
+                  {!intake && <button type="button" className="text-sm text-blue-700 font-bold" disabled={busyWash} onClick={()=>{if(editingTxId)clearIntake();clearPayment();}}>{wash[5]}</button>}
+                  </fieldset>
+                  <button type="submit" disabled={busyWash} className="w-full py-3.5 rounded-2xl bg-blue-600 text-white text-xs font-bold cursor-pointer shadow-lg shadow-blue-600/20 disabled:opacity-50">
+                    {saving||processing?'…':editingTxId?t.updateInfo:checkout?wash[4]:wash[1]}
                   </button>
                 </form>
 
+                </div>
                 {/* سجل حركة السيارات */}
                 <div className="cw-car-log bg-white p-4 rounded-3xl border border-slate-200 shadow-xs space-y-3">
                   <div className="flex flex-col gap-2">
@@ -2699,8 +2729,9 @@ export default function App() {
                           </div>
                           <p className="text-xs font-bold text-slate-800">{translateVehicleCategory(tx.vehicleCategory)} {tx.carModel ? `(${tx.carModel})` : ''}</p>
                           <p className="text-[11px] text-slate-500">{translateServiceType(tx.service)} • {translatePaymentMethod(tx.method)}</p>
+                          {tx.startDate && <p className="text-xs text-slate-600" dir="ltr">{tx.startDate} {tx.startTime} → {tx.endDate} {tx.endTime}</p>}
                           <div className="flex gap-2 pt-2 border-t border-slate-200/80">
-                            <button onClick={() => handleStartEditTransaction(tx)} className="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-bold cursor-pointer">{t.edit}</button>
+                            <button disabled={busyWash||!!checkout} onClick={() => handleStartEditTransaction(tx)} className="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-bold cursor-pointer">{t.edit}</button>
                             <button onClick={() => setSelectedInvoice(tx)} className="flex-1 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">{t.printInvoiceBtn}</button>
                             <button onClick={() => handleShareWhatsApp(tx)} className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer">
                               <Share2 size={13} />

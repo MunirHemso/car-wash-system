@@ -10,14 +10,14 @@ function checked(r){if(r.error) throw r.error;return r.data;}
 export function collection(_db,...parts){
  if(parts.length===1&&parts[0]==='platformShops')return{table:'cw_shops'};
  if(parts.length===1&&parts[0]==='platformPricingPlans')return{table:'cw_plans'};
- if(parts.length===3&&parts[0]==='shops'&&['transactions','expenses','debts','debtRepayments','announcements'].includes(parts[2]))return{table:'cw_records',shop_id:String(parts[1]),kind:parts[2]};
+ if(parts.length===3&&parts[0]==='shops'&&['transactions','expenses','debts','debtRepayments','announcements','washing'].includes(parts[2]))return{table:'cw_records',shop_id:String(parts[1]),kind:parts[2]};
  throw new Error('Unknown collection');
 }
 export function doc(_db,...parts){const id=String(parts.pop());return{...collection(_db,...parts),id};}
 function scoped(q,r){for(const k of ['shop_id','kind','id'])if(r[k]!==undefined)q=q.eq(k,r[k]);return q;}
 function row(ref,payload){const x={payload:clean(payload)};for(const k of ['shop_id','kind','id'])if(ref[k]!==undefined)x[k]=ref[k];return x;}
 export async function readCollection(ref){let records=[],from=0;for(;;){const page=checked(await scoped(supabase.from(ref.table).select('id,payload'),ref).order('id').range(from,from+499));records.push(...page);if(page.length<500)break;from+=500;}return records.map(x=>({id:x.id,...x.payload}));}
-function changed(){for(const f of listeners)f();}
+export function changed(){for(const f of listeners)f();}
 export function onSnapshot(ref,callback){let active=true,busy=false,last='';const refresh=async()=>{if(!active||busy)return;busy=true;try{const data=await readCollection(ref);const next=JSON.stringify(data);if(active&&last!==next){last=next;callback({empty:!data.length,docs:data.map(x=>({id:String(x.id),data:()=>x}))});}}catch(e){console.error('Data refresh failed',e.message);}finally{busy=false;}};listeners.add(refresh);const timer=setInterval(refresh,4000);refresh();return()=>{active=false;clearInterval(timer);listeners.delete(refresh);};}
 supabase.auth.onAuthStateChange(()=>{setTimeout(changed,0)});
 export async function addDoc(ref,payload){const out=checked(await supabase.from(ref.table).insert(row(ref,payload)).select('id').single());changed();return out;}
