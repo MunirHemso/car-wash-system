@@ -45,3 +45,9 @@
   .ar-ledger-top input{width:100%;max-width:none}
   .ar-date-caption{overflow-wrap:anywhere;line-height:1.7}
 }
+
+/* Follow the language selected by the shop owner. */
+.ar-root[dir="ltr"]{direction:ltr;text-align:left}
+.ar-root[dir="ltr"] .ar-ledger table{text-align:left}
+.ar-root[dir="ltr"] .ar-metric strong{text-align:left}
+.ar-root[dir="rtl"]{direction:rtl}
