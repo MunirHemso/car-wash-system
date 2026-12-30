@@ -19,7 +19,26 @@ const cards = [
   ['debt',HandCoins,'gold','debts'], ['spent',Database,'lilac','expenses']
 ];
 
-function Hero({l}) {
+function Hero({l, lang, ownerName}) {
+  const [hour,setHour] = useState(() => new Date().getHours());
+  useEffect(() => {
+    const refresh = () => setHour(new Date().getHours());
+    const timer = setInterval(refresh, 60000);
+    window.addEventListener('focus',refresh);
+    document.addEventListener('visibilitychange',refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus',refresh);
+      document.removeEventListener('visibilitychange',refresh);
+    };
+  }, []);
+  const name = (ownerName || '').trim();
+  const greeting = lang === 'tr'
+    ? (hour < 12 ? 'Günaydın' : hour < 18 ? 'İyi günler' : 'İyi akşamlar')
+    : lang === 'en'
+      ? (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening')
+      : (hour < 12 ? 'صباح الخير' : hour < 18 ? 'مساء الخير' : 'مساء الخير');
+  const welcome = name ? greeting + (lang === 'ar' ? ' يا ' : ', ') + name : greeting;
   return <section className="cw-hero">
     <img className="cw-car" src={photo} alt={l.vehicle} width="898" height="211" fetchPriority="high"/>
     <svg className="cw-wave" viewBox="0 0 700 215" preserveAspectRatio="none" aria-hidden="true">
@@ -29,7 +48,7 @@ function Hero({l}) {
     </svg>
     <div className="cw-intro">
       <strong dir="ltr">BURUJ DEV · CAR WASH</strong>
-      <h1>{l.welcome} <span aria-hidden="true">👋</span></h1>
+      <h1>{welcome} <span aria-hidden="true">👋</span></h1>
       <p>{l.description}</p>
     </div>
   </section>;
@@ -84,7 +103,7 @@ function Empty({Icon, children, action, caption}) {
   </div>;
 }
 
-export function Dashboard({data, lang, t, period, changePeriod, anchor, setAnchor, navigate,
+export function Dashboard({data, lang, t, ownerName, period, changePeriod, anchor, setAnchor, navigate,
   translateService}) {
   const [today,setToday] = useState(localDay);
   const [limit,setLimit] = useState(4);
@@ -107,7 +126,7 @@ export function Dashboard({data, lang, t, period, changePeriod, anchor, setAncho
   };
   const shortDate = date => dates(date,lang,{day:'numeric',month:'short'});
   return <div className="cw-dashboard">
-    <Hero l={l}/>
+    <Hero l={l} lang={lang} ownerName={ownerName}/>
     <PeriodPicker l={l} lang={lang} period={period} range={range} changePeriod={changePeriod} day={day} setDay={setAnchor}/>
       <section className="cw-metrics" aria-live="polite" key={day+period}>
         {cards.map(([key,Icon,color,target]) => <button key={key} className={'cw-stat '+color}
