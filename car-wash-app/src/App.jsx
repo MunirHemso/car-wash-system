@@ -79,9 +79,9 @@ export default function App() {
 
   // باقات الاشتراك المحفوظة في Firestore
   const [pricingPlans, setPricingPlans] = useState([
-    { id: 'plan_1', name: 'باقة شهرية (فرع واحد)', type: 'monthly', durationDays: 30, price: 500, maxShops: 1 },
-    { id: 'plan_2', name: 'باقة سنوية (5 فروع)', type: 'yearly', durationDays: 365, price: 5000, maxShops: 5 },
-    { id: 'plan_3', name: 'باقة مفتوحة مدى الحياة', type: 'lifetime', durationDays: 99999, price: 15000, maxShops: 10 }
+    { id: 'plan_1', name: 'اشتراك شهري', type: 'monthly', durationDays: 30, price: 500, maxShops: 1 },
+    { id: 'plan_2', name: 'اشتراك سنوي', type: 'yearly', durationDays: 365, price: 5000, maxShops: 1 },
+    { id: 'plan_3', name: 'بيع كامل للنظام', type: 'sale', durationDays: 99999, price: 15000, maxShops: 1 }
   ]);
 
   useEffect(() => {
@@ -430,10 +430,8 @@ export default function App() {
       const trialExpiry = new Date();
       trialExpiry.setDate(trialExpiry.getDate() + 7);
       const trialExpiryStr = trialExpiry.toISOString().slice(0, 10);
-      const maxShopsCount = selectedTrialOption === '2' ? 2 : 1;
-      const trialPackageTitle = selectedTrialOption === '2' 
-        ? (t.trialPlan2Branches || 'تجربة مجانية 7 أيام (فرعين)')
-        : (t.trialPlan1Branch || 'تجربة مجانية 7 أيام (فرع واحد)');
+      const maxShopsCount = 1;
+      const trialPackageTitle = t.trialPlan1Branch || 'تجربة مجانية 7 أيام';
 
       const newClientShopObj = {
         id: shopId,
