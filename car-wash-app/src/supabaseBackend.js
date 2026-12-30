@@ -27,6 +27,7 @@ export async function deleteDoc(ref){checked(await scoped(supabase.from(ref.tabl
 export async function login(email,password){return checked(await supabase.auth.signInWithPassword({email,password}));}
 export async function logout(){checked(await supabase.auth.signOut());}
 export async function loadIdentity(){const result=await supabase.auth.getUser();if(result.error||!result.data.user)return null;const user=result.data.user;const profile=checked(await supabase.from('cw_profiles').select('role,active').eq('user_id',user.id).maybeSingle());if(!profile?.active)return null;const shops=await readCollection(collection(db,'platformShops'));const email=user.email.toLowerCase();if(profile.role==='programmer')return{user:{email,role:'programmer',name:'المبرمج (المدير العام)'},shops};const owned=shops.filter(s=>s.ownerEmail?.toLowerCase()===email);const active=owned.find(s=>s.status==='active');if(!active)return null;return{user:{email,role:'owner',ownerName:active.owner,taxNumber:active.taxNumber,ownedShops:owned.filter(s=>!s.isProfileOnly)},shops};}
-export async function requestReset(email){checked(await supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin}));}
-export async function resendVerification(email){checked(await supabase.auth.resend({type:'signup',email,options:{emailRedirectTo:location.origin}}));}
+const AUTH_REDIRECT_URL = 'https://buruj-dev-car-wash.onrender.com/';
+export async function requestReset(email){checked(await supabase.auth.resetPasswordForEmail(email,{redirectTo:AUTH_REDIRECT_URL}));}
+export async function resendVerification(email){checked(await supabase.auth.resend({type:'signup',email,options:{emailRedirectTo:AUTH_REDIRECT_URL}}));}
 export async function provisionAccount(role,email,password,shopId){const {data,error}=await supabase.functions.invoke('cw-account',{body:{role,email,password,shopId}});if(error)throw Error(data?.error||error.message);if(data?.error)throw Error(data.error);return data;}
