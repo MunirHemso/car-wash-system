@@ -11,6 +11,7 @@ import {changed,supabase, db, collection, doc, onSnapshot, addDoc, setDoc, updat
 import { translations } from './translations';
 import {ShopShell, Preferences} from './shop/ShopShell';
 import {Dashboard} from './shop/Dashboard';
+import AccountingReports from './shop/AccountingReports';
 import PlateField, {detailsLabel} from './shop/PlateField';
 import {localDay} from './shop/metrics';
 import {labels} from './shop/labels';
@@ -267,7 +268,7 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState('dashboard');
   const navigate = (tab) => {
-    setActiveTab(tab);
+    setActiveTab(tab === 'reports' ? 'accounting' : tab);
     window.scrollTo(0, 0);
   };
   const [programmerTab, setProgrammerTab] = useState('clients'); 
@@ -1142,15 +1143,19 @@ export default function App() {
     };
   };
 
-  const handlePrintAccountingPdf = () => {
+  const handlePrintAccountingPdf = (fromDate, toDate) => {
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     const money = value => Number(value || 0).toLocaleString('en-US');
     const currency = escapeHtml(t.currency || 'ليرة');
     const table = (title,headers,rows) => `<section class="section"><h2>${escapeHtml(title)} <small>(${rows.length})</small></h2><table><thead><tr>${headers.map(h=>`<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map(row=>`<tr>${row.map(cell=>`<td>${escapeHtml(cell)}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${headers.length}" class="empty">لا توجد بيانات مسجلة</td></tr>`}</tbody></table></section>`;
-    const washes = [...ownerAllTransactions].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
-    const expenseRows = [...ownerExpensesList].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
-    const debtRows = [...ownerDebtsList].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
-    const repayments = [...ownerRepaymentsList].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+    const inStatementPeriod = item => !fromDate || (String(item.date||item.startDate||'').slice(0,10)>=fromDate && String(item.date||item.startDate||'').slice(0,10)<=toDate);
+    const washes = ownerAllTransactions.filter(inStatementPeriod).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+    const expenseRows = ownerExpensesList.filter(inStatementPeriod).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+    const debtRows = ownerDebtsList.filter(d=>!toDate || !d.date || String(d.date).slice(0,10)<=toDate).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+    const repayments = ownerRepaymentsList.filter(inStatementPeriod).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+    const statementCash = washes.filter(w=>w.method==='كاش').reduce((a,w)=>a+Number(w.paid||0),0)+repayments.filter(w=>w.method==='كاش').reduce((a,w)=>a+Number(w.amount||0),0);
+    const statementBank = washes.filter(w=>w.method==='بنك').reduce((a,w)=>a+Number(w.paid||0),0)+repayments.filter(w=>w.method==='بنك').reduce((a,w)=>a+Number(w.amount||0),0);
+    const statementExpenses = expenseRows.reduce((a,w)=>a+Number(w.amount||0),0);
     const card = (label,value,cls='') => `<div class="card ${cls}"><span>${escapeHtml(label)}</span><strong dir="ltr">${money(value)} <small>${currency}</small></strong></div>`;
     const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"/><title>كشف حساب - ${escapeHtml(shopName)}</title><style>
       @page{size:A4;margin:13mm 12mm}*{box-sizing:border-box}body{font-family:Tahoma,Arial,sans-serif;color:#16314b;margin:0;font-size:11px;direction:rtl}
@@ -1164,14 +1169,14 @@ export default function App() {
       footer{border-top:1px solid #dceaf2;margin-top:24px;padding-top:10px;text-align:center;color:#8298a8;font-size:9px}.notice{margin-top:12px;color:#64788c;font-size:10px}
       @media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
       </style></head><body>
-      <div class="top"><div class="brand">BURUJ DEV · CAR WASH</div><h1>كشف الحساب المالي التفصيلي</h1><p>${escapeHtml(shopName)}</p><div class="meta"><span>تاريخ الإصدار: ${escapeHtml(new Date().toLocaleString('ar-EG-u-nu-latn'))}</span><span>نوع الكشف: شامل لجميع الحركات المسجلة</span></div></div>
+      <div class="top"><div class="brand">BURUJ DEV · CAR WASH</div><h1>كشف الحساب المالي التفصيلي</h1><p>${escapeHtml(shopName)}</p><div class="meta"><span>تاريخ الإصدار: ${escapeHtml(new Date().toLocaleString('ar-EG-u-nu-latn'))}</span><span>الفترة: ${escapeHtml(fromDate||'البداية')} إلى ${escapeHtml(toDate||'اليوم')}</span></div></div>
       <div class="summary">
-      ${card('إجمالي المقبوضات',ownerCashCollected+ownerBankCollected)}
-      ${card('المقبوض نقداً',ownerCashCollected)}
-      ${card('التحويلات البنكية',ownerBankCollected)}
-      ${card('إجمالي المصروفات',ownerTotalExpenses,'rose')}
-      ${card('الصافي النقدي',ownerNetProfit,'green')}
-      ${card('الديون المتبقية',ownerDebtsList.reduce((a,d)=>a+Number(d.amount||0),0),'amber')}
+      ${card('إجمالي المقبوضات',statementCash+statementBank)}
+      ${card('المقبوض نقداً',statementCash)}
+      ${card('التحويلات البنكية',statementBank)}
+      ${card('إجمالي المصروفات',statementExpenses,'rose')}
+      ${card('الصافي النقدي',statementCash+statementBank-statementExpenses,'green')}
+      ${card('الديون المتبقية',debtRows.reduce((a,d)=>a+Number(d.amount||0),0),'amber')}
       </div>
       ${table('حركات الغسيل والمدفوعات',['التاريخ','اللوحة','الخدمة','طريقة الدفع','الأجرة','المقبوض'],washes.map(w=>[w.date||'',w.plate||'',translateServiceType(w.service)||w.service||'',w.method||'',money(w.price),money(w.paid)]))}
       ${table('الديون المتبقية',['التاريخ','اسم العميل','الرصيد المتبقي'],debtRows.map(d=>[d.date||'',d.debtorName||'',money(d.amount)+' '+(t.currency||'')]))}
@@ -2328,65 +2333,11 @@ export default function App() {
                 </div>
           )}
 
-            {/* كشف الحسابات: لوحة مالية تفصيلية */}
+            {/* كشف الحسابات والتقارير: شاشة موحدة */}
             {activeTab === 'accounting' && (
-              <div className="cw-accounting animate-in fade-in duration-200">
-                <div className="cw-acc-heading">
-                  <div>
-                    <span className="cw-acc-eyebrow">BURUJ DEV · FINANCIAL STATEMENT</span>
-                    <h2>{t.financialStatementTitle}</h2>
-                    <p>نظرة شاملة على حركة الأموال والديون والمصروفات في {shopName}</p>
-                  </div>
-                  <button className="cw-acc-export" type="button" onClick={handlePrintAccountingPdf}>
-                    <Printer size={19}/> تنزيل كشف الحساب PDF
-                  </button>
-                </div>
-                <div className="cw-acc-summary">
-                  {[
-                    {label:'إجمالي المقبوضات',value:ownerCashCollected+ownerBankCollected,icon:Wallet,color:'blue',hint:'النقدي + البنك + تحصيل الديون'},
-                    {label:'المقبوض نقداً',value:ownerCashCollected,icon:Banknote,color:'cyan',hint:'الكاش والتحصيلات النقدية'},
-                    {label:'التحويلات البنكية',value:ownerBankCollected,icon:Building,color:'violet',hint:'المدفوعات والتحصيلات البنكية'},
-                    {label:'إجمالي المصروفات',value:ownerTotalExpenses,icon:TrendingUp,color:'rose',hint:'المبالغ المصروفة'},
-                    {label:'الصافي النقدي',value:ownerNetProfit,icon:Wallet,color:'green',hint:'المقبوضات ناقص المصروفات'},
-                    {label:'الديون المتبقية',value:ownerDebtsList.reduce((sum,d)=>sum+Number(d.amount||0),0),icon:FileSpreadsheet,color:'amber',hint:'الأرصدة المسجلة على العملاء'}
-                  ].map(({label,value,icon:Icon,color,hint})=><div className={'cw-acc-tile cw-acc-'+color} key={label}>
-                    <div className="cw-acc-tile-top"><span>{label}</span><Icon size={21}/></div>
-                    <strong><bdi dir="ltr">{Number(value||0).toLocaleString('en-US')}</bdi> <small>{t.currency}</small></strong>
-                    <p>{hint}</p>
-                  </div>)}
-                </div>
-                <div className="cw-acc-panels">
-                  <section className="cw-acc-panel">
-                    <div className="cw-acc-panel-head"><h3><Car size={19}/> سجل الغسيل والمدفوعات</h3><span>{ownerAllTransactions.length} حركة</span></div>
-                    <div className="cw-acc-table-wrap"><table className="cw-acc-table"><thead><tr><th>التاريخ</th><th>رقم اللوحة</th><th>الخدمة</th><th>طريقة الدفع</th><th>الأجرة</th><th>المقبوض</th></tr></thead><tbody>
-                      {ownerAllTransactions.length===0?<tr><td colSpan="6" className="cw-acc-empty">لا توجد حركات غسيل مسجلة</td></tr>:
-                        [...ownerAllTransactions].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map((w,i)=><tr key={w.id||i}><td>{w.date||'—'}</td><td><bdi>{w.plate||'—'}</bdi></td><td>{translateServiceType(w.service)||w.service||'—'}</td><td>{w.method||'—'}</td><td>{Number(w.price||0).toLocaleString('en-US')}</td><td>{Number(w.paid||0).toLocaleString('en-US')}</td></tr>)}
-                    </tbody></table></div>
-                  </section>
-                  <section className="cw-acc-panel">
-                    <div className="cw-acc-panel-head"><h3><HandCoins size={19}/> سجل ديون العملاء</h3><span>{ownerDebtsList.length} دين</span></div>
-                    <div className="cw-acc-table-wrap"><table className="cw-acc-table"><thead><tr><th>العميل</th><th>التاريخ</th><th>المبلغ المتبقي</th><th>الإجراء</th></tr></thead><tbody>
-                      {ownerDebtsList.length===0?<tr><td colSpan="4" className="cw-acc-empty">{ui.emptyDebts}</td></tr>:
-                        ownerDebtsList.map((d,i)=><tr key={d.id||i}><td>{d.debtorName||'—'}</td><td>{d.date||'—'}</td><td className="cw-acc-amount-debt">{Number(d.amount||0).toLocaleString('en-US')} {t.currency}</td><td>{settlingDebtId===d.id?<div className="cw-acc-settle"><select value={repayMethod} onChange={e=>setRepayMethod(e.target.value)}><option value="كاش">{t.cash}</option><option value="بنك">{t.bank}</option></select><button onClick={()=>handleSettleDebtAction(d.shopId,d)}>{t.confirmSettle}</button></div>:<button className="cw-acc-action" onClick={()=>setSettlingDebtId(d.id)}>{t.settleDebtBtn}</button>}</td></tr>)}
-                    </tbody></table></div>
-                  </section>
-                  <section className="cw-acc-panel">
-                    <div className="cw-acc-panel-head"><h3><Wallet size={19}/> المصروفات التفصيلية</h3><span>{ownerExpensesList.length} مصروف</span></div>
-                    <div className="cw-acc-table-wrap"><table className="cw-acc-table"><thead><tr><th>التاريخ</th><th>البيان</th><th>التصنيف</th><th>المبلغ</th></tr></thead><tbody>
-                      {ownerExpensesList.length===0?<tr><td colSpan="4" className="cw-acc-empty">{ui.emptyExpenses}</td></tr>:
-                        [...ownerExpensesList].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map((e,i)=><tr key={e.id||i}><td>{e.date||'—'}</td><td>{e.title||'—'}</td><td>{e.category||'—'}</td><td className="cw-acc-amount-expense">-{Number(e.amount||0).toLocaleString('en-US')} {t.currency}</td></tr>)}
-                    </tbody></table></div>
-                  </section>
-                  <section className="cw-acc-panel">
-                    <div className="cw-acc-panel-head"><h3><CheckCircle size={19}/> تحصيلات الديون</h3><span>{ownerRepaymentsList.length} تحصيل</span></div>
-                    <div className="cw-acc-table-wrap"><table className="cw-acc-table"><thead><tr><th>التاريخ</th><th>العميل</th><th>طريقة الدفع</th><th>المبلغ</th></tr></thead><tbody>
-                      {ownerRepaymentsList.length===0?<tr><td colSpan="4" className="cw-acc-empty">لا توجد تحصيلات مسجلة</td></tr>:
-                        [...ownerRepaymentsList].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map((e,i)=><tr key={e.id||i}><td>{e.date||'—'}</td><td>{e.debtorName||'—'}</td><td>{e.method||'—'}</td><td className="cw-acc-amount-income">{Number(e.amount||0).toLocaleString('en-US')} {t.currency}</td></tr>)}
-                    </tbody></table></div>
-                  </section>
-                </div>
-                <p className="cw-acc-note">الصافي النقدي = إجمالي المقبوضات − المصروفات. الديون غير المحصلة لا تدخل ضمن المقبوضات.</p>
-              </div>
+              <AccountingReports data={shopData} shopName={shopName} currency={t.currency||'ليرة'}
+                translateService={translateServiceType} onPrint={handlePrintAccountingPdf}
+                onShare={handleShareReportWhatsApp}/>
             )}
 
             {/* ================= 4. تبويب التقارير المالية والتشغيلية (موبايل احترافي) ================= */}
