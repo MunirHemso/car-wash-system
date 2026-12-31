@@ -1,0 +1,1 @@
+{{ if and .Data (eq (index .Data "email_language") "tr") }}Şifre sıfırlama | BURUJ DEV{{ else }}إعادة تعيين كلمة المرور | BURUJ DEV{{ end }}
