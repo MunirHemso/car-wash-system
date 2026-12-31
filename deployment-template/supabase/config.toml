@@ -10,6 +10,9 @@ enable_signup = false
 enable_signup = false
 enable_confirmations = true
 
+[functions.cw-setup]
+verify_jwt = false
+
 [functions.cw-account]
 verify_jwt = false
 
