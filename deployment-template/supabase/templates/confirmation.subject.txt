@@ -1,0 +1,1 @@
+{{ if and .Data (eq (index .Data "email_language") "tr") }}E-posta adresinizi doğrulayın | BURUJ DEV{{ else }}تأكيد البريد الإلكتروني | BURUJ DEV{{ end }}
