@@ -74,6 +74,19 @@ export default function App() {
   };
 
   // حالات تسجيل الدخول واستعادة كلمة المرور
+  const [firstSetupOpen, setFirstSetupOpen] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const check = async () => {
+      try {
+        const {data, error} = await supabase.functions.invoke('cw-setup',{body:{action:'status'}});
+        if (live) setFirstSetupOpen(!error && data?.status === 'open');
+      } catch { if (live) setFirstSetupOpen(false); }
+    };
+    check();
+    window.addEventListener('focus',check);
+    return () => { live = false; window.removeEventListener('focus',check); };
+  }, []);
   const [inputEmail, setInputEmail] = useState('');
   const [inputPassword, setInputPassword] = useState('');
   const [isForgotPasswordView, setIsForgotPasswordView] = useState(false);
@@ -1781,6 +1794,11 @@ export default function App() {
                 <button type="submit" className="w-full bg-blue-600 hover:bg-blue-700 text-white py-3.5 rounded-2xl font-bold text-sm cursor-pointer shadow-lg shadow-blue-500/25 active:scale-95 transition">
                   {t.loginBtn || 'دخول'}
                 </button>
+                {firstSetupOpen && !isRecovery && (
+                  <a href="/setup/" className="block w-full text-center border border-blue-500 text-blue-700 py-3 rounded-2xl font-bold text-sm hover:bg-blue-50 transition">
+                    {lang==='tr'?'İlk programcı hesabını oluştur':lang==='en'?'Create first programmer account':'إنشاء حساب المبرمج لأول مرة'}
+                  </a>
+                )}
               </form>
             )}
           </div>
