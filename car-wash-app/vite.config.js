@@ -37,4 +37,5 @@ function plateAssets() {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), plateAssets()],
+  build: { rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), setup: fileURLToPath(new URL('./setup/index.html', import.meta.url)) } } },
 })
