@@ -1,0 +1,26 @@
+project_id = "buruj-car-wash-template"
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/"]
+enable_signup = false
+
+[auth.email]
+enable_signup = false
+enable_confirmations = true
+
+[functions.cw-account]
+verify_jwt = false
+
+[auth.email.template.invite]
+subject = "BURUJ DEV | Account activation"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.recovery]
+subject = "BURUJ DEV | Password reset"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.confirmation]
+subject = "BURUJ DEV | Email confirmation"
+content_path = "./supabase/templates/confirmation.html"
