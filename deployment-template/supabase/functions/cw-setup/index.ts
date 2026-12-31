@@ -32,7 +32,7 @@ Deno.serve(async req=>{
   if(g.data!=="allowed")return reply(g.data==="closed"?409:["limited","cooldown"].includes(g.data)?429:403,{status:g.data});
   if(action==="invite"){
    const redirectTo=new URL("setup/",site).href;
-   const invite=await admin.auth.admin.inviteUserByEmail(expected,{redirectTo});
+   const invite=await admin.auth.admin.inviteUserByEmail(expected,{redirectTo,data:{email_kind:"programmer_setup",email_language:"ar"}});
    if(!invite.error&&invite.data.user)return reply(200,{status:"sent"});
    // If a previous invitation created an account, allow a fresh recovery link,
    // still only to the fixed mailbox and after the validated setup code.
