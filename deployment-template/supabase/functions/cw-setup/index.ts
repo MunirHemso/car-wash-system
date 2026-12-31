@@ -1,10 +1,4 @@
 import {createClient} from "npm:@supabase/supabase-js@2.121.0";
-const encoder=new TextEncoder();
-async function equal(a:string,b:string){
- const [x,y]=await Promise.all([a,b].map(v=>crypto.subtle.digest("SHA-256",encoder.encode(v))));
- const l=new Uint8Array(x),r=new Uint8Array(y);let diff=0;
- for(let i=0;i<l.length;i++)diff|=l[i]^r[i];return diff===0;
-}
 Deno.serve(async req=>{
  const site=Deno.env.get("CW_SITE_URL")||"";
  const configured=/^https:\/\/[a-z0-9-]+\.onrender\.com\/$/.test(site);
@@ -14,7 +8,7 @@ Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(req.method!=="POST")return reply(405,{status:"method"});
  // No credentials or request body are logged. CORS is not an authentication control.
- const code=Deno.env.get("CW_SETUP_CODE")||"";
+ // First-time registration is restricted to the preapproved mailbox; no setup code is exposed or required.
  const expected=(Deno.env.get("CW_SETUP_EMAIL")||"").trim().toLowerCase();
  const url=Deno.env.get("SUPABASE_URL")!,anon=Deno.env.get("SUPABASE_ANON_KEY")!,secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
  const admin=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -26,14 +20,13 @@ Deno.serve(async req=>{
    const g=await admin.rpc("cw_setup_gate",{p_action:"status",p_valid:false});
    if(g.error)return reply(503,{status:"unavailable"});
    if(g.data==="closed")return reply(200,{status:"closed"});
-   return reply(200,{status:configured&&code.length>=32&&/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(expected)?"open":"unconfigured"});
+   return reply(200,{status:configured&&/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(expected)?"open":"unconfigured"});
   }
-  if(!configured||code.length<32||!expected)return reply(503,{status:"unconfigured"});
+  if(!configured||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(expected))return reply(503,{status:"unconfigured"});
   if(req.headers.get("origin") && req.headers.get("origin")!==origin)return reply(403,{status:"invalid"});
   const action=body.action;if(action!=="invite"&&action!=="claim")return reply(400,{status:"invalid"});
   const email=typeof body.email==="string"?body.email.trim().toLowerCase():"";
-  const input=typeof body.code==="string"&&body.code.length<=512?body.code:"";
-  const valid=(await equal(input,code))&&email===expected;
+  const valid=email===expected;
   const g=await admin.rpc("cw_setup_gate",{p_action:action,p_valid:valid});
   if(g.error)return reply(503,{status:"unavailable"});
   if(g.data!=="allowed")return reply(g.data==="closed"?409:["limited","cooldown"].includes(g.data)?429:403,{status:g.data});
