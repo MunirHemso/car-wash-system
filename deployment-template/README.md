@@ -15,25 +15,29 @@
    supabase db push --dry-run
    supabase db push
    ```
-   يجب تثبيت Supabase CLI مسبقاً. تحقق من مرجع المشروع في Dashboard قبل كل أمر. شغّل من مجلد deployment-template فقط، وليس أي مجلد Supabase قديم في المستودع. بديل: نفّذ ملف migrations/20270101000100_initial_schema.sql في SQL Editor الخاص بالمشروع الجديد مرة واحدة، ولا تخلط هذا المسار مع db push بدون تسوية سجل migrations.
-3. أنشئ **Static Site** جديداً في Render من نفس المستودع، فرع القالب، Root Directory: `car-wash-app`، Build: `npm ci && npm run build`، Publish: `dist`. أضف rewrite من /* إلى /index.html، وأوقف Auto Deploy لحين الاختبار. حدد اسماً فريداً. استخدم قيم المشروع الجديد فقط:
+   يجب تثبيت Supabase CLI مسبقاً. تحقق من مرجع المشروع في Dashboard قبل كل أمر. شغّل من مجلد deployment-template فقط، وليس أي مجلد Supabase قديم في المستودع. بديل: نفّذ ملفات migrations بترتيبها في SQL Editor الخاص بالمشروع الجديد مرة واحدة، ولا تخلط هذا المسار مع db push بدون تسوية سجل migrations.
+3. أنشئ **Static Site** جديداً في Render من نفس المستودع، فرع القالب، Root Directory: `car-wash-app`، Build: `npm ci && npm run build`، Publish: `dist`. صفحة setup مبنية كصفحة HTML مستقلة في dist/setup/index.html؛ لا تضف rewrite عاماً يحجبها. أوقف Auto Deploy لحين الاختبار. حدد اسماً فريداً. استخدم قيم المشروع الجديد فقط:
    - VITE_SUPABASE_URL
    - VITE_SUPABASE_PUBLISHABLE_KEY
    لا تضع خدمة مدفوعة أو قاعدة Render إضافية. إن اخترت Blueprint بدلاً من الإعداد اليدوي، انسخ render.yaml إلى فرع إعداد منفصل باسم فريد بدل replace-me؛ راجع خطة الموارد قبل Apply. لا تربط Blueprint بأي خدمة موجودة. الرابط الرسمي للمواصفات: https://render.com/docs/blueprint-spec
-4. في لوحة Supabase الجديدة: Auth > URL Configuration: ضع Site URL والرابط المسموح به بدقة على رابط Render الجديد (مع الشرطة النهائية /). لا تستخدم wildcard أو عنوان المغسلة السابقة. أوقف التسجيل العام (Allow new users to sign up)، وفعّل تأكيد البريد ومدة مناسبة لانتهاء روابط التفعيل.
-5. أنشئ حساب **المبرمج** من Auth > Users في المشروع الجديد ببريدك وكلمة مرور مختلفة قوية أو دعوة موثوقة، وأكّد بريده. انسخ `supabase/bootstrap-programmer.sql.example` إلى SQL Editor في المشروع الجديد، واستبدل البريد وUUID بالقيم الفعلية التي تراها في لوحة Auth. لا تُعد استخدام UUID من أي مشروع آخر. الملف يرفض التنفيذ إذا لم يكن المشروع جديداً.
-6. في Supabase CLI، من مجلد deployment-template المرتبط بالمشروع الجديد، عيّن السر الخاص بالرابط ثم انشر الدالة:
+4. في Supabase الجديد: Auth > URL Configuration: Site URL هو https://NEW-SITE.onrender.com/، وأضف بدقة رابطَي https://NEW-SITE.onrender.com/ و https://NEW-SITE.onrender.com/setup/ إلى Redirect URLs. أوقف التسجيل العام (Allow new users to sign up)، وفعّل تأكيد البريد.
+5. في Edge Functions > Secrets للمشروع الجديد أضف:
+   - CW_SITE_URL: رابط Render الجديد مع / في النهاية.
+   - CW_SETUP_EMAIL: بريد المبرمج المصرح له حصراً.
+   - CW_SETUP_CODE: رمز عشوائي مستقل لكل نسخة من مدير كلمات المرور، بطول 32 حرفاً على الأقل (يفضل 48 أو 64). لا ترسله بالدردشة، ولا تضعه في GitHub أو Render أو متغيرات VITE_ أو URL. احفظه في مدير كلمات المرور.
+6. من مجلد deployment-template انشر الدالتين:
    ```sh
-   supabase secrets set CW_SITE_URL=https://NEW-SITE.onrender.com/ --project-ref NEW_PROJECT_REF
    supabase functions deploy cw-account --project-ref NEW_PROJECT_REF --no-verify-jwt
+   supabase functions deploy cw-setup --project-ref NEW_PROJECT_REF --no-verify-jwt
    ```
-   الدالة تتحقق بنفسها من جلسة Auth باستخدام getUser، ومن صلاحية المبرمج عبر cw_profiles. إعداد verify_jwt=false مقصود للتوافق مع مفاتيح Auth الحديثة وليس إلغاءً للتحقق. مفاتيح الخدمة تُحقن من Supabase في الدالة فقط. الرابط ثابت في متغير السر؛ لا يُؤخذ من المتصفح أو من الطلب. لا تنشر المفاتيح أو ملفات .env الفعلية في GitHub.
+   cw-setup تتحقق من الرمز والبريد الثابتين على السيرفر، وتتحقق من جلسة Auth والبريد المؤكد قبل منح الصلاحية؛ الدالة SQL المحمية تمنح الصلاحية وتغلق التفعيل في معاملة واحدة. مفاتيح الخدمة تُحقن من Supabase في الدالتين فقط. الحد العام 8 محاولات خلال 15 دقيقة من بداية النافذة، ومهلة دقيقة بين الدعوات. عند تجاوز الحد انتظر 15 دقيقة؛ قد يؤثر الحد العام مؤقتاً على المستخدم الشرعي. لا تفتح التفعيل مجدداً بعد نجاحه. يمكن إزالة CW_SETUP_CODE بعد النجاح (لا تحذف CW_SITE_URL لأن cw-account تحتاجه).
 7. Auth > SMTP: فعّل Custom SMTP واربط Brevo بحسابك الموثّق. أدخل Host وPort وSMTP login وSMTP key وعنوان المرسل من لوحة Brevo مباشرة. لا تحفظ القيم في المستودع أو متغيرات Vite. لا تفعّل تتبع النقر في الروابط الأمنية. في Auth > Email Templates انسخ HTML والـ subject من الأزواج `invite` و`recovery` و`confirmation` داخل supabase/templates. اللغة تحدد من user_metadata.email_language (عربي افتراضي أو تركي)، لا تستخدم هذه البيانات للصلاحيات. تستخدم القوالب ConfirmationURL من Supabase مباشرة. إعدادات config.toml وقوالب البريد المحلية لا تطبق إعدادات Auth المستضافة تلقائياً. راجع https://supabase.com/docs/guides/auth/auth-email-templates.
-8. افتح رابط الموقع الجديد وسجل الدخول كمبرمج. ادعُ حساب صاحب المغسلة بلغته من لوحة المبرمج، ثم افتح رابط الدعوة وعيّن كلمة مرور من صندوق بريد المستلم الفعلي. لا يعتبر قبول طلب الإرسال دليلاً على وصوله؛ افحص Inbox/Spam وسجل Brevo. اختبر الاستعادة بلغتين باستخدام حسابات اختبار في المشروع الجديد.
+8. افتح https://NEW-SITE.onrender.com/setup/، أدخل البريد والرمز، افتح رابط الدعوة من صندوق بريدك، ثم أدخل الرمز مجدداً واختر كلمة مرور قوية. بعد إغلاق التفعيل انتقل إلى الصفحة الرئيسية وسجل الدخول كمبرمج. عند تعطل الدعوة افحص SMTP وقائمة روابط إعادة التوجيه؛ لا تعتبر قبول طلب البريد تأكيداً على وصوله.  ادعُ حساب صاحب المغسلة بلغته من لوحة المبرمج، ثم افتح رابط الدعوة وعيّن كلمة مرور من صندوق بريد المستلم الفعلي. لا يعتبر قبول طلب الإرسال دليلاً على وصوله؛ افحص Inbox/Spam وسجل Brevo. اختبر الاستعادة بلغتين باستخدام حسابات اختبار في المشروع الجديد.
 
 ## فحوص القبول قبل تسليم المغسلة
 
-- شغّل SQL الموجود في tests/schema-check.sql بعد migration وقبل bootstrap. تأكد من نجاح الفحوص.
+- شغّل SQL الموجود في tests/schema-check.sql بعد migrations وقبل التفعيل. تأكد من نجاح الفحوص.
+- شغّل tests/first-programmer-check.sql فقط على مشروع اختبار فارغ؛ يحاكي بيانات Auth داخل معاملة تُلغى. اختبر الدعوة الفعلية والرمز وإعادة فتح الصفحة بعد التفعيل.
 - اختبر بمالك ومبرمج وهميين: منع التسجيل العام؛ منع المالك من RPC المالي ومن إدارة المستخدمين؛ عدم السماح للمالك بتغيير اشتراكه عبر API؛ منع مغسلة ثانية وحساب مالك ثانٍ.
 - استقبل سيارة، التقط صوراً، أنهِ الغسيل بالكاش والبنك والدين، سجّل مصروفاً، حصّل ديناً، تحقق من كشف الحساب.
 - اختبر تعديل البريد واللغة، ثم استعادة كلمة المرور. اختبار إرسال رسالة عربية وتركية فعلياً يستلزم صندوقي بريد تملكهما أو متاحين لك.
