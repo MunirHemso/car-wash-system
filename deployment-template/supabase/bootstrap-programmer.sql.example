@@ -1,0 +1,12 @@
+-- Run only on NEW project. First create and confirm the programmer from Auth > Users.
+-- Replace email and verify the account UUID from the dashboard.
+begin;
+do $$
+declare target uuid; expected_id uuid := '00000000-0000-0000-0000-000000000000';
+begin
+ select id into strict target from auth.users where lower(email)=lower('REPLACE_PROGRAMMER_EMAIL') and email_confirmed_at is not null;
+ if target<>expected_id then raise exception 'Programmer UUID mismatch'; end if;
+ if exists(select 1 from public.cw_profiles) then raise exception 'Not a fresh installation'; end if;
+ insert into public.cw_profiles(user_id,role,active) values(target,'programmer',true);
+end $$;
+commit;
