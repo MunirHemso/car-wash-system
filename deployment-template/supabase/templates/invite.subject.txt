@@ -1,1 +1,1 @@
-{{ if and .Data (eq (index .Data "email_language") "tr") }}Oto yıkama hesabınızı etkinleştirin | BURUJ DEV{{ else }}تفعيل حساب المغسلة | BURUJ DEV{{ end }}
+{{ if and .Data (eq (index .Data "email_kind") "programmer_setup") }}BURUJ DEV | تفعيل حساب المبرمج{{ else }}{{ if and .Data (eq (index .Data "email_language") "tr") }}Oto yıkama hesabınızı etkinleştirin | BURUJ DEV{{ else }}تفعيل حساب المغسلة | BURUJ DEV{{ end }}{{ end }}
