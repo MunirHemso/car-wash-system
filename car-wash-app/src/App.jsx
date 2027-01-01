@@ -1,3 +1,4 @@
+import PwaInstall from './PwaInstall';
 import ProgrammerConsole from './shop/ProgrammerConsole';
 import {createInvoiceImage,createReportImage,shareImageFile} from './shop/ShareImages';
 import {compressPhoto,WashPhoto,washText} from './shop/WashPhoto';
@@ -1807,6 +1808,7 @@ export default function App() {
                 )}
               </form>
             )}
+            {!isRecovery && !isForgotPasswordView && <PwaInstall lang={lang}/>}
           </div>
         </div>
       )}
